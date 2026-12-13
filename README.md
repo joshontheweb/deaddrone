@@ -67,3 +67,7 @@ The piano recordings in `piano/` are from the Salamander Grand Piano by Alexande
 The cello, viola and horn recordings in `sustain/` are from the Versilian Studios Chamber Orchestra 2 Community Edition (https://github.com/sgossner/VSCO-2-CE), released into the public domain under CC0. They were cut to eight seconds, levelled, made mono and encoded as AAC.
 
 Six of the pad recordings in `pads/` (the cymbals, gongs, bass drum rub and triangle roll) are from the same library, trimmed and levelled. Record crackle and room air were generated for this project.
+
+## License
+
+The code is under the MIT License (see `LICENSE`). The recordings in `piano/`, `sustain/` and `pads/` keep the licenses named under Credits.
