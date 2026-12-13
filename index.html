@@ -29,10 +29,13 @@ label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--
 .top { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-bottom: 12px; }
 .top .ctl { width: 170px; }
 .top .ctl.wide { width: 260px; }
-.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+/* Two stacks side by side: what is played (piece, keys, pads) on the left, the rest on the right. */
+.cols { display: grid; gap: 12px; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); align-items: start; }
+.stack { display: grid; gap: 12px; align-content: start; min-width: 0; }
+.stack.right { grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); }
+.stack.right .full { grid-column: 1 / -1; }
+@media (max-width: 1100px) { .cols { grid-template-columns: 1fr; } }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
-.panel.span2 { grid-column: span 2; }
-@media (max-width: 640px) { .panel.span2 { grid-column: auto; } }
 .ctl { margin-bottom: 7px; }
 .ctl .head { display: flex; justify-content: space-between; gap: 8px; }
 .ctl .val { color: var(--dim); font-variant-numeric: tabular-nums; }
@@ -110,8 +113,9 @@ label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--
   <span id="msg"></span>
 </div>
 
-<div class="grid">
-  <section class="panel span2">
+<div class="cols">
+<div class="stack">
+  <section class="panel">
     <h2>Piece</h2>
     <div class="row">
       <select id="piece" title="The piece being played"></select>
@@ -140,39 +144,7 @@ label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--
     </div>
   </section>
 
-  <section class="panel span2">
-    <h2>Performance</h2>
-    <div class="row">
-      <select id="take" style="flex:1" title="The demo song and the performances you have recorded"></select>
-      <button id="takePlay" class="big" title="Plays the chosen performance from the top; you can play along">Play</button>
-      <button id="takeRec" class="big" title="Starts from a clear loop and the first chord of this section, then writes down every move you make">Record</button>
-      <button id="takeDel" title="Delete the chosen performance">Delete</button>
-      <button id="takeExport" title="Save the chosen performance as a file">Save to file</button>
-      <button id="takeImport" title="Load a performance saved to a file">Load file…</button>
-    </div>
-    <div class="dim"><span id="takeInfo"></span>. A performance is your moves, not sound: notes, sections, loop, fades, sliders and pads. What comes in through the live input is not kept.</div>
-  </section>
-
   <section class="panel">
-    <h2>Bed</h2>
-    <div id="bedCtl"></div>
-  </section>
-
-  <section class="panel">
-    <h2>Strings and horn</h2>
-    <div id="layerCtl"></div>
-    <div class="row" style="margin:0">
-      <label class="dim" title="Which level the - and = keys (and a MIDI mod wheel or expression pedal) move. Hold = to swell it up and - to let it down; 9 and 0 choose another. Slow swells by hand are what make a layer sound played.">Ride <select id="ride"></select></label>
-      <span class="dim">hold <kbd>-</kbd> <kbd>=</kbd> · <kbd>9</kbd> <kbd>0</kbd> choose</span>
-    </div>
-  </section>
-
-  <section class="panel">
-    <h2>Space</h2>
-    <div id="spaceCtl"></div>
-  </section>
-
-  <section class="panel span2">
     <h2>Played layer</h2>
     <div class="row">
       <select id="patch" title="The sound the keys play. Piano and bell notes strike and die away; cello, viola, horn and the bowed swell last as long as you hold the key and swell in, slower when played softly."></select>
@@ -184,6 +156,29 @@ label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--
     </div>
     <div id="playedCtl" style="display:grid; grid-template-columns:1fr 1fr; gap:0 14px"></div>
     <div id="keys"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Samples</h2>
+    <div class="row">
+      <span class="dim">Eight textures to lay under or across a piece. Keys 1 to 8 start a pad; pressing again fades it out. Drop a recording of your own on a pad, or click its name to choose one.</span>
+      <label class="check" title="Whether the sample pads go onto the loop while loop record is on."><input type="checkbox" id="samplesToLoop"> into the loop</label>
+    </div>
+    <div id="pads"></div>
+  </section>
+</div>
+<div class="stack right">
+  <section class="panel full">
+    <h2>Performance</h2>
+    <div class="row">
+      <select id="take" style="flex:1" title="The demo song and the performances you have recorded"></select>
+      <button id="takePlay" class="big" title="Plays the chosen performance from the top; you can play along">Play</button>
+      <button id="takeRec" class="big" title="Starts from a clear loop and the first chord of this section, then writes down every move you make">Record</button>
+      <button id="takeDel" title="Delete the chosen performance">Delete</button>
+      <button id="takeExport" title="Save the chosen performance as a file">Save to file</button>
+      <button id="takeImport" title="Load a performance saved to a file">Load file…</button>
+    </div>
+    <div class="dim"><span id="takeInfo"></span>. A performance is your moves, not sound: notes, sections, loop, fades, sliders and pads. What comes in through the live input is not kept.</div>
   </section>
 
   <section class="panel">
@@ -215,14 +210,25 @@ label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--
     <div class="dim">A microphone, or an instrument through an audio interface. Use headphones with a microphone, or the reverb will feed back.</div>
   </section>
 
-  <section class="panel span2">
-    <h2>Samples</h2>
-    <div class="row">
-      <span class="dim">Eight textures to lay under or across a piece. Keys 1 to 8 start a pad; pressing again fades it out. Drop a recording of your own on a pad, or click its name to choose one.</span>
-      <label class="check" title="Whether the sample pads go onto the loop while loop record is on."><input type="checkbox" id="samplesToLoop"> into the loop</label>
-    </div>
-    <div id="pads"></div>
+  <section class="panel">
+    <h2>Bed</h2>
+    <div id="bedCtl"></div>
   </section>
+
+  <section class="panel">
+    <h2>Strings and horn</h2>
+    <div id="layerCtl"></div>
+    <div class="row" style="margin:0">
+      <label class="dim" title="Which level the - and = keys (and a MIDI mod wheel or expression pedal) move. Hold = to swell it up and - to let it down; 9 and 0 choose another. Slow swells by hand are what make a layer sound played.">Ride <select id="ride"></select></label>
+      <span class="dim">hold <kbd>-</kbd> <kbd>=</kbd> · <kbd>9</kbd> <kbd>0</kbd> choose</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Space</h2>
+    <div id="spaceCtl"></div>
+  </section>
+</div>
 </div>
 
 <div id="help">
