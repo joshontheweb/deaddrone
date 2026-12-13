@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deaddrone</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%2317181c'/%3E%3Cpath d='M2 10c2-6 4-6 6 0s4 6 6 0' stroke='%23d9b98a' stroke-width='1.6' fill='none'/%3E%3C/svg%3E">
+<style>
+:root {
+  --bg: #121316; --panel: #1a1c21; --line: #2b2e36; --ink: #e4e1da; --dim: #8e8b84;
+  --accent: #d9b98a; --accent-ink: #1b1608; --warn: #e07a5f; --on: #7fb58a;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+body { padding: 14px 16px 84px; max-width: 1500px; margin: 0 auto; }
+h1 { font-size: 17px; font-weight: 600; margin: 0; letter-spacing: 0.02em; }
+h2 { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em; color: var(--dim); margin: 0 0 8px; }
+button, select, input[type=text], input[type=number] {
+  font: inherit; color: var(--ink); background: #23262d; border: 1px solid var(--line); border-radius: 5px; padding: 4px 9px;
+}
+button { cursor: pointer; }
+button:hover { border-color: #4a4e59; }
+button.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+button.big { padding: 7px 16px; font-weight: 600; }
+button:disabled { opacity: 0.45; cursor: default; }
+input[type=text] { width: 100%; }
+input[type=range] { width: 100%; accent-color: var(--accent); margin: 0; }
+label.check { display: inline-flex; gap: 5px; align-items: center; color: var(--dim); white-space: nowrap; }
+.top { display: flex; flex-wrap: wrap; gap: 12px 18px; align-items: center; margin-bottom: 12px; }
+.top .ctl { width: 170px; }
+.top .ctl.wide { width: 260px; }
+.grid { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(270px, 1fr)); }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 12px; min-width: 0; }
+.panel.span2 { grid-column: span 2; }
+@media (max-width: 640px) { .panel.span2 { grid-column: auto; } }
+.ctl { margin-bottom: 7px; }
+.ctl .head { display: flex; justify-content: space-between; gap: 8px; }
+.ctl .val { color: var(--dim); font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+.row > select { min-width: 0; }
+.dim { color: var(--dim); }
+.err { color: var(--warn); }
+.bar { height: 5px; background: #23262d; border-radius: 3px; overflow: hidden; }
+.bar > i { display: block; height: 100%; width: 0; background: var(--accent); }
+#now { font-size: 26px; font-weight: 600; min-width: 4.5em; }
+#sections .sec { margin-bottom: 6px; }
+#sections .line { display: grid; grid-template-columns: 34px 1fr 6.5em auto auto; gap: 8px; align-items: stretch; }
+#sections .line > button:first-child { padding: 4px 0; }
+#sections .line > span { align-self: center; }
+#sections .mode { padding: 2px 7px; font-size: 11px; color: var(--dim); }
+#sections .sec.cur input, #sections .sec.cur .line > button:first-child { border-color: var(--accent); }
+#sections .chords { display: flex; gap: 4px; min-width: 0; }
+#sections .chord { position: relative; flex: 1 1 0; min-width: 3.4em; background: #23262d; border: 1px solid var(--line); border-radius: 5px; padding: 4px 10px 3px 8px; cursor: pointer; overflow: hidden; white-space: nowrap; user-select: none; -webkit-user-select: none; }
+#sections .chord b { display: block; font-size: 14px; }
+#sections .chord span { font-size: 11px; color: var(--dim); }
+#sections .chord:hover { border-color: #4a4e59; }
+#sections .chord.now { background: #3a3323; border-color: #6b5a3c; }
+#sections .chord.sel { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+#sections .grip { position: absolute; top: 0; right: 0; bottom: 0; width: 9px; cursor: ew-resize; touch-action: none; border-left: 2px dotted #4a4e59; }
+#sections .grip:hover { border-left-color: var(--accent); }
+#sections .addChord { flex: none; width: 30px; padding: 0; font-size: 16px; }
+#sections .edit { margin: 6px 0 10px 42px; padding: 10px 10px 2px; border: 1px solid var(--line); border-radius: 6px; background: #15171b; }
+#sections .edit .lab { width: 6.5em; }
+#sections .edit button { padding: 3px 9px; }
+#sections .lay { display: flex; gap: 4px; align-items: center; margin: 3px 0 0 42px; }
+#sections .lay button { padding: 0 8px; font-size: 11px; color: var(--dim); }
+#sections .lay button.on { color: var(--accent-ink); }
+#sections .edit button small { color: var(--accent); letter-spacing: 1px; margin-left: 3px; }
+#sections .edit button.on small { color: var(--accent-ink); }
+.ctl.ridden .head span:first-child { color: var(--accent); }
+.ctl.ridden .head span:first-child::after { content: " · riding"; color: var(--dim); }
+#info { position: fixed; left: 0; right: 0; bottom: 0; min-height: 58px; padding: 9px 16px 10px; background: #0d0e11; border-top: 1px solid var(--line); font-size: 14px; line-height: 1.35; z-index: 5; }
+#info > div { max-width: 1468px; margin: 0 auto; }
+#info b { color: var(--accent); margin-right: 8px; }
+#info.coach b { color: var(--on); }
+#keys { display: grid; gap: 4px; margin-top: 8px; user-select: none; -webkit-user-select: none; touch-action: none; }
+#keys .krow { display: grid; grid-template-columns: repeat(11, 1fr); gap: 4px; }
+#keys .key { background: #23262d; border: 1px solid var(--line); border-radius: 5px; padding: 5px 0 4px; text-align: center; cursor: pointer; }
+#keys .key b { display: block; font-size: 12px; }
+#keys .key span { font-size: 10px; color: var(--dim); }
+#keys .key.down { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+#keys .key.down span { color: var(--accent-ink); }
+#keys .key.tonic { border-color: #6b5a3c; }
+#pads { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.pad { background: #23262d; border: 1px solid var(--line); border-radius: 6px; padding: 6px; min-width: 0; }
+.pad.playing { border-color: var(--on); box-shadow: inset 0 0 0 1px var(--on); }
+.pad.over { border-color: var(--accent); }
+.pad .top { display: flex; gap: 4px; align-items: center; }
+.pad .name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 12px; cursor: pointer; flex: 1; min-width: 0; }
+#sections .line > button[hidden] { display: none; }
+.pad .opts { display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.pad select, .pad button { padding: 1px 4px; font-size: 11px; }
+.pad input[type=range] { margin-top: 5px; }
+.meter { height: 6px; background: #23262d; border-radius: 3px; overflow: hidden; }
+.meter > i { display: block; height: 100%; width: 0; background: var(--on); }
+#help { margin-top: 14px; color: var(--dim); }
+#help kbd { background: #23262d; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; font: inherit; color: var(--ink); }
+#msg { color: var(--warn); }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <h1>Deaddrone</h1>
+  <button id="start" class="big" title="Turns the sound on. Nothing is heard until you fade in or play.">Start</button>
+  <button id="demo" class="big" title="Plays the demo song from the top with the same controls you have, and says down here what it is doing and why. You can play along. Press again to stop.">Play demo</button>
+  <button id="fadeIn" disabled title="Brings the volume up over the fade time. Pieces like these begin from silence rather than with a first note.">Fade in</button>
+  <button id="fadeOut" disabled title="Takes the volume down to nothing over the fade time. Stop playing first and let the loop and reverb finish the piece.">Fade out</button>
+  <div id="master" style="display:contents"></div>
+  <span id="msg"></span>
+</div>
+
+<div class="grid">
+  <section class="panel span2">
+    <h2>Piece</h2>
+    <div class="row">
+      <select id="piece" title="The piece being played"></select>
+      <input id="pieceName" type="text" style="width:11em" title="Name of this piece">
+      <label class="dim" title="The home note of the piece. The bed sits on it and the keys are laid out from it.">Key <select id="key"></select></label>
+      <label class="dim">Keys play <select id="scale" title="Which notes the computer keys play. A pentatonic scale has no notes that clash, so anything you play fits. Chord notes follows the chord that is sounding."></select></label>
+      <button id="newPiece" title="Copy this piece as a new one">New</button>
+      <button id="randPiece" title="Make a new piece by chance: a key, a held opening, two chord loops, a held chord to end on, and layers that grow and thin out. Nothing is replaced, so press it as often as you like and delete the ones you do not want. Roll beside a section does the same for that section alone.">Random piece</button>
+      <button id="delPiece" title="Delete this piece">Delete</button>
+      <button id="resetPieces" title="Bring back the starter pieces and discard your own">Restore starters</button>
+    </div>
+    <div class="row">
+      <div id="now">–</div>
+      <div style="flex:1; min-width:140px">
+        <div class="bar"><i id="stepBar"></i></div>
+        <div class="dim" id="nowInfo" style="margin-top:4px">Press Start</div>
+      </div>
+      <button id="prevSec" title="Go back a section (left arrow key).">◀ Section</button>
+      <button id="nextSec" class="big" title="Move to the next section (right arrow or Enter). You decide when: stay until the section has said what it has to say, then move. Layers switched on for the next section drift in by themselves.">Next section ▶</button>
+      <button id="hold" title="Stay on this chord until pressed again (\ key). Stopping a loop on one chord for a while is a way to make a pause without silence.">Hold chord</button>
+    </div>
+    <div id="sections"></div>
+    <div class="row" style="margin:0">
+      <button id="addSec" title="Add a section. Three or four are plenty: a quiet start, something fuller, and one held chord to end on.">Add section</button>
+      <span class="dim">A section is a loop of chords, or one chord that is held. Click a chord to change it or how long it lasts, drag a chord's right edge to stretch it, and press + to add one. A wider block lasts longer.</span>
+    </div>
+  </section>
+
+  <section class="panel span2">
+    <h2>Performance</h2>
+    <div class="row">
+      <select id="take" style="flex:1" title="The demo song and the performances you have recorded"></select>
+      <button id="takePlay" class="big" title="Plays the chosen performance from the top; you can play along">Play</button>
+      <button id="takeRec" class="big" title="Starts from a clear loop and the first chord of this section, then writes down every move you make">Record</button>
+      <button id="takeDel" title="Delete the chosen performance">Delete</button>
+      <button id="takeExport" title="Save the chosen performance as a file">Save to file</button>
+      <button id="takeImport" title="Load a performance saved to a file">Load file…</button>
+    </div>
+    <div class="dim"><span id="takeInfo"></span>. A performance is your moves, not sound: notes, sections, loop, fades, sliders and pads. What comes in through the live input is not kept.</div>
+  </section>
+
+  <section class="panel">
+    <h2>Bed</h2>
+    <div id="bedCtl"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Strings and horn</h2>
+    <div id="layerCtl"></div>
+    <div class="row" style="margin:0">
+      <label class="dim" title="Which level the - and = keys (and a MIDI mod wheel or expression pedal) move. Hold = to swell it up and - to let it down; 9 and 0 choose another. Slow swells by hand are what make a layer sound played.">Ride <select id="ride"></select></label>
+      <span class="dim">hold <kbd>-</kbd> <kbd>=</kbd> · <kbd>9</kbd> <kbd>0</kbd> choose</span>
+    </div>
+  </section>
+
+  <section class="panel">
+    <h2>Space</h2>
+    <div id="spaceCtl"></div>
+  </section>
+
+  <section class="panel span2">
+    <h2>Played layer</h2>
+    <div class="row">
+      <select id="patch" title="The sound the keys play. Piano and bell notes strike and die away; cello, viola, horn and the bowed swell last as long as you hold the key and swell in, slower when played softly."></select>
+      <button id="loadPatch" title="Add a preset file saved from synthmatch">Add patch file…</button>
+      <button id="sustain" title="Notes keep ringing after the key is let go (Space). With the long reverb, a few sustained notes become a chord of their own.">Sustain</button>
+      <label class="check" title="Whether what the keys play goes onto the loop while loop record is on."><input type="checkbox" id="playedToLoop" checked> into the loop</label>
+      <button id="midi" title="Optional: play from a MIDI keyboard. It sends how hard each key is struck; its sustain pedal works, and its mod wheel or expression pedal rides the level chosen under Ride.">MIDI</button>
+      <span class="dim" id="midiInfo"></span>
+    </div>
+    <div id="playedCtl" style="display:grid; grid-template-columns:1fr 1fr; gap:0 14px"></div>
+    <div id="keys"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Loop</h2>
+    <div class="row">
+      <button id="loopRec" class="big" title="Lay what you play onto the loop (` key). Record a short figure, turn it off, and it keeps coming round, sinking a little each pass, while you play something else.">Record</button>
+      <button id="loopClear" title="Empties the loop at once. Letting it sink by itself is usually better.">Clear</button>
+      <label class="check" title="The loop is as long as the section's chord loop, so what you record comes back over the same chords. Unticked, it has its own length and slides against the chords."><input type="checkbox" id="loopFollow" checked> length follows the section</label>
+    </div>
+    <div class="bar" style="margin-bottom:8px"><i id="loopBar"></i></div>
+    <div id="loopCtl"></div>
+  </section>
+
+  <section class="panel">
+    <h2>Live input</h2>
+    <div class="row">
+      <button id="inputOn" class="big" title="Opens a microphone, or an instrument through an audio interface. It goes through the same echo and reverb as everything else.">Turn on input</button>
+      <label class="check" title="Whether the live input and frozen sounds go onto the loop while loop record is on."><input type="checkbox" id="inputToLoop" checked> into the loop</label>
+      <label class="check" title="Takes the start off every note that comes in: the level drops to nothing when a new note is heard and rises over the swell time, as a volume pedal or a bow would. A plucked guitar or a struck piano then sounds bowed. Play slowly; fast notes are swallowed."><input type="checkbox" id="swell"> swell notes in</label>
+    </div>
+    <div class="row">
+      <button id="freeze" class="big" title="Holds the last second of what was just heard (the input, the keys or the pads) as a sustained sound, for as long as you like (Tab key). Press again to let it fade. Play a note or chord, freeze it, and play over it.">Freeze</button>
+      <button id="freezeAdd" title="Freezes what was just heard on top of what is already frozen (Shift and Tab), up to four. Build a chord one note at a time.">Add to it</button>
+      <span class="dim" id="freezeInfo"></span>
+    </div>
+    <div class="row"><select id="inputDev" style="flex:1" disabled title="Which input to use"></select></div>
+    <div class="meter" style="margin-bottom:8px"><i id="inputMeter"></i></div>
+    <div id="inputCtl"></div>
+    <div class="dim">A microphone, or an instrument through an audio interface. Use headphones with a microphone, or the reverb will feed back.</div>
+  </section>
+
+  <section class="panel span2">
+    <h2>Samples</h2>
+    <div class="row">
+      <span class="dim">Eight textures to lay under or across a piece. Keys 1 to 8 start a pad; pressing again fades it out. Drop a recording of your own on a pad, or click its name to choose one.</span>
+      <label class="check" title="Whether the sample pads go onto the loop while loop record is on."><input type="checkbox" id="samplesToLoop"> into the loop</label>
+    </div>
+    <div id="pads"></div>
+  </section>
+</div>
+
+<div id="help">
+  Keys: the three letter rows play notes (<kbd>Z</kbd> row lowest) ·
+  <kbd>Shift</kbd> with a note strikes harder · <kbd>Space</kbd> sustain · <kbd>→</kbd> or <kbd>Enter</kbd> next section · <kbd>←</kbd> previous · <kbd>\</kbd> hold chord ·
+  <kbd>`</kbd> loop record · <kbd>Tab</kbd> freeze · hold <kbd>-</kbd> <kbd>=</kbd> to ride a level · <kbd>1</kbd>–<kbd>8</kbd> samples. Double-click a slider to reset it.
+</div>
+
+<div id="info" class="coach" aria-live="polite"><div><b id="infoName"></b><span id="infoText"></span></div></div>
+
+<input type="file" id="fileSample" accept="audio/*" hidden>
+<input type="file" id="fileTake" accept=".json,application/json" hidden>
+<input type="file" id="filePatch" accept=".json,application/json" hidden>
+<script type="module" src="main.js"></script>
+</body>
+</html>
