@@ -8,7 +8,7 @@
 //   sample pads ───────────────┤    ^
 //        └── "into the loop" ──┴─> looper-processor.js
 //
-import { NOTE_NAMES, SCALES, PATCHES, PIECES, PADS, BED_DEFAULTS, parseNote, parseChord, parseSection, voicing, tonicHz, chordsInKey, randomSection, randomPiece } from './music.js';
+import { NOTE_NAMES, SCALES, PATCHES, PIECES, PADS, LIBRARY, BED_DEFAULTS, parseNote, parseChord, parseSection, voicing, tonicHz, chordsInKey, randomSection, randomPiece } from './music.js';
 import { DEMO_PIECE, DEMO_SCORE, DEMO_LENGTH } from './demo.js';
 import { DEMOS } from './demos.js';
 import { Piano } from './sampler.js';
@@ -84,8 +84,9 @@ const state = {
   patch: saved.patch || 'Piano',
   takes: saved.takes || [],
   userPatches: saved.userPatches || {},
-  // A pad without a name plays its built-in recording (PADS in music.js); one
-  // with a name plays the recording the user gave it.
+  // A pad without a name plays its built-in recording (PADS in music.js), or
+  // the library recording whose file is in `lib`; one with a name plays the
+  // recording the user gave it.
   pads: Array.from({ length: 8 }, (_, i) => {
     const sp = saved.pads && saved.pads[i];
     return sp && (sp.name || sp.set) ? { name: '', speed: 1, loop: true, level: 0.7, ...sp } : builtinPad(i);
@@ -98,6 +99,8 @@ if (state.cur >= state.pieces.length) state.cur = 0;
 if (state.v.volume < 0.1) state.v.volume = DEFS.volume.def;
 let saveTimer = 0;
 function builtinPad(i) { const b = PADS[i]; return { name: '', speed: b.speed, loop: b.loop, level: b.level, set: 1 }; }
+// The recording on a pad that is not the user's own: the one chosen from the library, or the one it came with.
+function padDef(i) { const m = state.pads[i]; return (m.lib && LIBRARY.find((x) => x.file === m.lib)) || PADS[i]; }
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => localStorage.setItem(STORE, JSON.stringify(state)), 300);
@@ -126,6 +129,13 @@ let wasmBytes, PARAMS;
 const synths = {}; // patch name -> node
 const layers = {}; // cello, viola, horn
 
+// Anything that needs the sound calls ensure(): the Start button, a note key,
+// a pad, Play. It answers whether the sound is on.
+let startP = null;
+function ensure() {
+  if (ctx) return Promise.resolve(true);
+  return startP || (startP = start().then(() => { startP = null; return !!ctx; }));
+}
 async function start() {
   $('start').disabled = true;
   try {
@@ -182,11 +192,15 @@ async function start() {
 
   getSynth(state.patch);
   stats.t0 = ctx.currentTime;
-  for (let i = 0; i < 8; i++) loadPadBuffer(i);
-  $('start').textContent = 'Running';
-  $('fadeIn').disabled = $('fadeOut').disabled = false;
+  for (let i = 0; i < 8; i++) padRt[i].loading = loadPadBuffer(i);
+  $('start').hidden = true;
+  buildTaps();
   gotoSection(0);
   requestAnimationFrame(frame);
+  // The sound comes up from nothing rather than starting at full level.
+  const to = state.v.volume > 0.05 ? state.v.volume : DEFS.volume.def;
+  setValue('volume', 0);
+  fadeTo(to, 3);
 }
 
 // An instrument has on(note, velocity) and off(note). 'Piano' is the sampled
@@ -343,7 +357,7 @@ function setChord(chord) {
   const pcs = chord.intervals.map((i) => (chord.root + i) % 12);
   for (const l of Object.values(layers)) l.setChord(pcs, chord.root, state.v.xfade);
   $('now').textContent = chord.name;
-  if (piece().scale === 'Chord notes') renderKeys();
+  if (piece().scale === 'Chord notes') renderKeys(); else markKeys();
 }
 function syncLoopLen() {
   if (!ctx) return;
@@ -357,8 +371,63 @@ function syncLoopLen() {
 }
 setInterval(() => { if (ctx && seq.parsed && !seq.hold && ctx.currentTime >= seq.end) advance(true); }, 30);
 
+// A lamp for each source, so that what is being heard can be seen. Each is a
+// peak meter on that source before the echo, the reverb and the volume.
+const LAMPS = [
+  ['bed', 'Bed', 'The bed: lit while this section has the Bed layer switched on, as long as the Bed level.'],
+  ['cello', 'Cello', 'The cello layer playing the chord by itself.'],
+  ['viola', 'Viola', 'The viola layer playing the chord by itself.'],
+  ['horn', 'Horn', 'The horn layer playing the chord by itself.'],
+  ['played', 'Played', 'What the keys are playing.'],
+  ['loop', 'Loop', 'What is on the loop. It goes on moving after you stop playing and sinks a little on every pass.'],
+  ['pads', 'Pads', 'The sample pads.'],
+  ['input', 'Input', 'The live input and anything that is frozen.'],
+];
+const lamps = {}, taps = {};
+for (const [id, label, about] of LAMPS) {
+  const el = document.createElement('div');
+  el.className = 'lamp';
+  el.dataset.name = `Sounding: ${label}`;
+  el.dataset.info = `${about} The lamps show what is making the sound you hear.`;
+  el.innerHTML = `<span>${label}</span><div class="meter"><i></i></div>`;
+  $('lamps').appendChild(el);
+  lamps[id] = { el, bar: el.querySelector('i'), x: 0 };
+}
+function buildTaps() {
+  const tap = (node) => { const a = ctx.createAnalyser(); a.fftSize = 2048; node.connect(a); return a; };
+  taps.played = tap(playedGain); taps.loop = tap(looperGain); taps.pads = tap(sampleBus); taps.input = analyser;
+  for (const [id, l] of Object.entries(layers)) taps[id] = tap(l.level);
+}
+const tapBuf = new Float32Array(2048);
+function showLamps() {
+  for (const [id, lamp] of Object.entries(lamps)) {
+    let x;
+    if (id === 'bed') x = Math.min(1, bedMix * state.v.bed);
+    else {
+      const a = taps[id];
+      const buf = tapBuf.subarray(0, a.fftSize);
+      a.getFloatTimeDomainData(buf);
+      let pk = 0;
+      for (let i = 0; i < buf.length; i++) pk = Math.max(pk, Math.abs(buf[i]));
+      // -66 dB to -6 dB across the meter, falling back slowly
+      x = Math.max(Math.min(1, Math.max(0, (20 * Math.log10(pk + 1e-9) + 66) / 60)), lamp.x - 0.012);
+    }
+    lamp.x = x;
+    lamp.bar.style.width = `${x * 100}%`;
+    lamp.el.classList.toggle('lit', x > 0.04);
+  }
+  $('lamps').lastChild.firstChild.textContent = frozen ? `Frozen ${frozen}` : 'Input';
+  const now = ctx.currentTime;
+  for (const rt of padRt) {
+    if (!rt.el) continue;
+    const p = rt.playing;
+    rt.el.querySelector('.sweep').style.width = p ? `${(p.loop ? ((now - p.t0) % p.dur) / p.dur : Math.min(1, (now - p.t0) / p.dur)) * 100}%` : '0';
+  }
+}
+
 function frame() {
   markStep();
+  showLamps();
   if (seq.parsed) {
     const steps = seq.parsed.steps, s = steps[seq.step];
     const held = steps.length === 1;
@@ -706,9 +775,9 @@ function renderKeys() {
         const el = document.createElement('div');
         el.className = 'key';
         el.dataset.name = `Key ${label}`;
-        el.title = 'Plays the note shown, with the computer key or by pressing here (lower on the key strikes harder). Keys with a brighter edge are the home note of the piece: phrases that end there sound finished, phrases that end elsewhere ask for more.';
+        el.title = 'Plays the note shown, with the computer key or by pressing here (lower on the key strikes harder). Lit keys are the notes of the chord that is sounding, the brightest its root: they always fit, and the unlit ones pass between them. Dimmed keys are a semitone above a chord note and rub against it: pass through them, do not rest on them. Keys with a brighter edge are the home note of the piece: phrases that end there sound finished, phrases that end elsewhere ask for more.';
         el.innerHTML = `<b>${label}</b><span></span>`;
-        el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); const box = el.getBoundingClientRect(); noteOn(`p${code}`, keyNote[code], state.patch, Math.min(1, Math.max(0.08, state.v.touch + ((e.clientY - box.top) / box.height - 0.5) * 0.7))); el.classList.add('down'); });
+        el.addEventListener('pointerdown', (e) => { e.preventDefault(); el.setPointerCapture(e.pointerId); const box = el.getBoundingClientRect(); const vel = Math.min(1, Math.max(0.08, state.v.touch + ((e.clientY - box.top) / box.height - 0.5) * 0.7)); el.classList.add('down'); ensure().then((ok) => { if (ok && el.classList.contains('down')) noteOn(`p${code}`, keyNote[code], state.patch, vel); }); });
         const up = () => { noteOff(`p${code}`); el.classList.remove('down'); };
         el.addEventListener('pointerup', up);
         el.addEventListener('pointercancel', up);
@@ -719,6 +788,19 @@ function renderKeys() {
       keyEls[code].classList.toggle('tonic', ((n - tonic) % 12 + 12) % 12 === 0);
     });
   });
+  markKeys();
+}
+// Lights the keys that belong to the chord that is sounding, its root most of all,
+// and dims the ones a semitone above a chord note, which rub against it.
+function markKeys() {
+  const ch = ctx && seq.chord;
+  for (const [code, n] of Object.entries(keyNote)) {
+    const iv = ch ? ((n - ch.root) % 12 + 12) % 12 : -1;
+    const fit = !!ch && ch.intervals.some((i) => i % 12 === iv);
+    keyEls[code].classList.toggle('fit', fit);
+    keyEls[code].classList.toggle('clash', !!ch && !fit && ch.intervals.some((i) => (i + 1) % 12 === iv));
+    keyEls[code].classList.toggle('root', iv === 0);
+  }
 }
 // How hard a computer key strikes: the Touch slider, a little unevenness, and
 // harder with Shift.
@@ -783,7 +865,7 @@ function setRecording(on) {
   recording = on;
   if (ctx) { stats.recSince = on ? ctx.currentTime : 0; if (on) stats.recEver = true; }
   $('loopRec').classList.toggle('on', on);
-  $('loopRec').textContent = on ? 'Recording' : 'Record';
+  $('loopRec').firstChild.textContent = on ? 'Recording' : 'Record loop';
   if (ctx) looper.port.postMessage({ rec: on });
 }
 
@@ -798,7 +880,7 @@ function freeze(how) {
 }
 function showFrozen() {
   $('freeze').classList.toggle('on', frozen > 0);
-  $('freeze').textContent = frozen ? 'Let go' : 'Freeze';
+  $('freeze').firstChild.textContent = frozen ? 'Let go' : 'Freeze';
   $('freezeInfo').textContent = frozen ? `holding ${frozen} sound${frozen > 1 ? 's' : ''}` : '';
 }
 
@@ -855,7 +937,7 @@ function cleanSlate() {
 }
 
 async function startTakeRec() {
-  if (!ctx) { await start(); if (!ctx) return; }
+  if (!await ensure()) return;
   stopPlay();
   cleanSlate();
   gotoSection(seq.sec); // from the section's first chord
@@ -883,7 +965,7 @@ async function playTake(take) {
   try { await beginTake(take); } finally { starting = false; }
 }
 async function beginTake(take) {
-  if (!ctx) { await start(); if (!ctx) return; }
+  if (!await ensure()) return;
   stopTakeRec();
   stopPlay();
   const patches = [...new Set(take.events.map((e) => e.patch).filter(Boolean))];
@@ -929,8 +1011,12 @@ function playTick() {
     else if (e.do === 'set' && DEFS[e.id]) setValue(e.id, e.value, true);
   }
   if (now >= take.length) {
+    const back = play.restore ? play.restore.v.volume : 0;
     stopPlay();
-    playNote = state.v.volume < 0.05 ? ' · it has ended: Fade in to play on' : ' · it has ended';
+    // A take that faded itself out leaves the page silent, which looks broken:
+    // empty the loop and bring the volume back so the instrument is ready.
+    if (state.v.volume < 0.05) { looper.port.postMessage({ clear: true }); fadeTo(back > 0.05 ? back : DEFS.volume.def, 5); }
+    playNote = ` · "${take.name}" has ended`;
   }
 }
 function stopPlay() {
@@ -965,11 +1051,9 @@ function renderTakes() {
   const t = list[takeSel];
   $('takePlay').textContent = play ? 'Stop' : 'Play';
   $('takePlay').classList.toggle('on', !!play);
-  $('takeRec').textContent = rec ? 'Stop recording' : 'Record';
+  $('takeRec').textContent = rec ? 'Stop recording' : 'Record performance';
   $('takeRec').classList.toggle('on', !!rec);
   $('takeDel').disabled = !!t.builtin;
-  $('demo').textContent = play && play.take === DEMO_TAKE ? 'Stop demo' : 'Play demo';
-  $('demo').classList.toggle('on', !!play && play.take === DEMO_TAKE);
   $('takeInfo').textContent = rec ? 'Recording your moves. Press Stop recording when the piece is over' : `${t.events.filter((e) => e.do === 'note' || e.do === 'on').length} notes, ${t.events.filter((e) => e.do === 'section').length} section changes`;
 }
 function checkTake(t) {
@@ -1032,40 +1116,41 @@ async function idb(mode, fn) {
     tx.onerror = () => rej(tx.error);
   });
 }
-const padRt = Array.from({ length: 8 }, () => ({ buffer: null, playing: null, el: null }));
+const padRt = Array.from({ length: 8 }, () => ({ buffer: null, playing: null, el: null, loading: null }));
 let pickPad = 0;
 
 async function loadPadBuffer(i) {
   if (!ctx) return;
-  const own = state.pads[i].name;
+  const own = state.pads[i].name, def = padDef(i);
   try {
     let bytes;
     if (own) {
       const blob = await idb('readonly', (s) => s.get(i));
       bytes = blob && await blob.arrayBuffer();
     } else {
-      const r = await fetch(`pads/${PADS[i].file}`);
+      const r = await fetch(`pads/${def.file}`);
       if (!r.ok) throw new Error(`${r.status}`);
       bytes = await r.arrayBuffer();
     }
     const buf = bytes && await ctx.decodeAudioData(bytes);
-    if (state.pads[i].name === own) padRt[i].buffer = buf || null;
-  } catch (e) { $('msg').textContent = `Could not read "${own || PADS[i].name}": ${e.message}`; }
+    if (state.pads[i].name === own && padDef(i) === def) padRt[i].buffer = buf || null;
+  } catch (e) { $('msg').textContent = `Could not read "${own || def.name}": ${e.message}`; }
   renderPad(i);
 }
 async function setPadFile(i, file) {
   await idb('readwrite', (s) => s.put(file, i));
   padStop(i);
-  Object.assign(state.pads[i], { name: file.name, speed: 1, loop: true, level: 0.7 });
+  Object.assign(state.pads[i], { name: file.name, lib: '', speed: 1, loop: true, level: 0.7 });
   save();
   padRt[i].buffer = null;
   renderPad(i);
   await loadPadBuffer(i);
 }
-// Back to the recording the pad came with.
-async function padRestore(i) {
+// Puts a recording from the library on the pad; without `file`, the one the pad came with.
+async function padRestore(i, file) {
   padStop(i);
-  state.pads[i] = builtinPad(i);
+  const b = file && file !== PADS[i].file && LIBRARY.find((x) => x.file === file);
+  state.pads[i] = b ? { name: '', lib: b.file, speed: b.speed, loop: b.loop, level: b.level, set: 1 } : builtinPad(i);
   save();
   padRt[i].buffer = null;
   renderPad(i);
@@ -1100,7 +1185,7 @@ function padToggle(i) {
     src.buffer = rt.buffer;
     src.playbackRate.value = m.speed;
     src.loop = m.loop;
-    const at = !m.name && PADS[i].loopAt;
+    const at = !m.name && padDef(i).loopAt;
     if (at) { src.loopStart = at[0]; src.loopEnd = at[1]; }
     stats.padEver = true;
     g.gain.setValueAtTime(0, t);
@@ -1108,26 +1193,41 @@ function padToggle(i) {
     src.connect(g).connect(sampleBus);
     src.start(0, at ? at[0] : 0);
     src.onended = () => { if (rt.playing && rt.playing.src === src) { rt.playing = null; renderPad(i); } };
-    rt.playing = { src, g };
+    // t0, dur and loop are for the sweep that shows how far through it is
+    rt.playing = { src, g, t0: t, dur: (at ? at[1] - at[0] : rt.buffer.duration) / m.speed, loop: m.loop };
   }
   renderPad(i);
+}
+// Pressing a pad, or its number key. The first press of all also turns the sound on.
+async function padPress(i) {
+  if (!ctx) { padRt[i].el.classList.add('wait'); if (!await ensure()) return; await padRt[i].loading; }
+  padToggle(i);
 }
 function buildPads() {
   const host = $('pads');
   for (let i = 0; i < 8; i++) {
     const el = document.createElement('div');
     el.className = 'pad';
-    el.innerHTML = `<div class="top"><div class="name"></div><button class="back" title="Put back the recording this pad came with and discard yours.">↺</button></div>
-      <div class="opts"><button class="play" title="Start this recording; press again to fade it out (key ${i + 1}). A field recording or a held note under a section gives it a place to be.">${i + 1} ▶</button>
-      <select class="speed" title="Playback speed. Half and quarter speed are also an octave and two octaves lower: almost any recording turns into a slow, dark texture."><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="2">2×</option></select>
-      <label class="check" title="Whether the recording starts again when it ends."><input type="checkbox" class="lp">loop</label></div>
-      <input type="range" min="0" max="100" class="lvl" aria-label="Pad ${i + 1} level" title="Level of this pad.">`;
-    el.querySelector('.name').addEventListener('click', () => { pickPad = i; $('fileSample').click(); });
-    el.querySelector('.play').addEventListener('click', () => padToggle(i));
+    el.innerHTML = `<div class="sweep"></div><div class="num">${i + 1}</div><div class="name"></div>
+      <button class="gear" data-name="Pad ${i + 1} settings" title="The sound on this pad (from the library, or a recording of your own), its speed, loop and level.">⋯</button>
+      <div class="opts">
+        <select class="speed" title="Playback speed. Half and quarter speed are also an octave and two octaves lower: almost any recording turns into a slow, dark texture."><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="2">2×</option></select>
+        <label class="check" title="Whether the recording starts again when it ends."><input type="checkbox" class="lp">loop</label>
+        <select class="lib" aria-label="Pad ${i + 1} sound" title="The sound on this pad: any recording from the library. Choosing one sets its usual speed, loop and level."></select>
+        <button class="own" title="Choose a recording of your own for this pad. Dropping a file on the pad does the same.">File…</button>
+        <button class="back" title="Put back the recording this pad came with.">↺</button>
+        <input type="range" min="0" max="100" class="lvl" aria-label="Pad ${i + 1} level" title="Level of this pad.">
+      </div>`;
+    el.addEventListener('click', (e) => { if (!e.target.closest('.opts, .gear')) padPress(i); });
+    el.querySelector('.gear').addEventListener('click', () => el.classList.toggle('open'));
+    el.querySelector('.own').addEventListener('click', () => { pickPad = i; $('fileSample').click(); });
     const speed = el.querySelector('.speed'), lp = el.querySelector('.lp'), lvl = el.querySelector('.lvl');
     el.querySelector('.back').addEventListener('click', () => padRestore(i));
+    const lib = el.querySelector('.lib');
+    lib.innerHTML = '<option value="" hidden>Your own file</option>' + LIBRARY.map((x) => `<option value="${x.file}">${x.name}</option>`).join('');
+    lib.addEventListener('change', () => padRestore(i, lib.value));
     speed.addEventListener('change', () => { const m = state.pads[i]; m.speed = Number(speed.value); save(); if (padRt[i].playing) padRt[i].playing.src.playbackRate.value = m.speed; });
-    lp.addEventListener('change', () => { const m = state.pads[i]; m.loop = lp.checked; save(); if (padRt[i].playing) padRt[i].playing.src.loop = m.loop; });
+    lp.addEventListener('change', () => { const m = state.pads[i]; m.loop = lp.checked; save(); if (padRt[i].playing) { padRt[i].playing.src.loop = m.loop; padRt[i].playing.loop = m.loop; } });
     lvl.addEventListener('input', () => { const m = state.pads[i]; m.level = lvl.value / 100; save(); if (padRt[i].playing) padRt[i].playing.g.gain.setTargetAtTime(m.level, ctx.currentTime, 0.05); });
     el.addEventListener('dragover', (e) => { e.preventDefault(); el.classList.add('over'); });
     el.addEventListener('dragleave', () => el.classList.remove('over'));
@@ -1140,17 +1240,17 @@ function buildPads() {
 function renderPad(i) {
   const el = padRt[i].el, m = state.pads[i];
   if (!el) return;
-  const name = el.querySelector('.name');
-  name.textContent = m.name || PADS[i].name;
-  name.dataset.name = `Pad ${i + 1}: ${m.name || PADS[i].name}`;
-  name.dataset.info = (m.name ? 'Your own recording.' : PADS[i].about) + ' Click the name, or drop a file on the pad, to use a recording of your own.';
-  name.removeAttribute('title');
-  el.querySelector('.back').hidden = !m.name;
+  const def = padDef(i);
+  el.querySelector('.name').textContent = m.name || def.name;
+  el.dataset.name = `Pad ${i + 1}: ${m.name || def.name}`;
+  el.dataset.info = `${m.name ? 'Your own recording.' : def.about} Press the pad or key ${i + 1} to start it; again to fade it out.`;
+  el.querySelector('.back').hidden = def === PADS[i] && !m.name;
+  el.querySelector('.lib').value = m.name ? '' : def.file;
   el.querySelector('.speed').value = String(m.speed);
   el.querySelector('.lp').checked = m.loop;
   el.querySelector('.lvl').value = Math.round(m.level * 100);
   el.classList.toggle('playing', !!padRt[i].playing);
-  el.querySelector('.play').disabled = !padRt[i].buffer;
+  if (ctx) el.classList.toggle('wait', !padRt[i].buffer);
 }
 
 // ------------------------------------------------------------------- wiring
@@ -1174,8 +1274,7 @@ function renderPatches() {
 renderPatches();
 renderPiece();
 
-$('start').addEventListener('click', start);
-$('demo').addEventListener('click', () => { takeSel = 0; togglePlay(DEMO_TAKE); });
+$('start').addEventListener('click', ensure);
 $('take').addEventListener('change', (e) => { takeSel = Number(e.target.value); renderTakes(); });
 $('takePlay').addEventListener('click', () => togglePlay(takes()[takeSel]));
 $('takeRec').addEventListener('click', () => { if (rec) stopTakeRec(); else startTakeRec(); });
@@ -1203,7 +1302,7 @@ $('fileTake').addEventListener('change', async (e) => {
 });
 renderTakes();
 function userFade(to) { log('fade', { value: { to, secs: state.v.fadeTime } }); fadeTo(to); }
-$('fadeIn').addEventListener('click', () => userFade(fadeLevel || DEFS.volume.def));
+$('fadeIn').addEventListener('click', async () => { if (await ensure()) userFade(fadeLevel || DEFS.volume.def); });
 $('fadeOut').addEventListener('click', () => { if (state.v.volume > 0.05) fadeLevel = state.v.volume; userFade(0); });
 
 $('piece').addEventListener('change', (e) => choosePiece(Number(e.target.value)));
@@ -1222,8 +1321,6 @@ $('randPiece').addEventListener('click', () => {
   choosePiece(state.pieces.length - 1);
 });
 $('addSec').addEventListener('click', () => { const p = piece(); setSecLayers(p, p.sections.length, [...secLayers(p, p.sections.length - 1)]); p.sections.push(`${p.key}5`); sel = { sec: piece().sections.length - 1, step: 0 }; save(); renderPiece(); });
-$('nextSec').addEventListener('click', () => gotoSection(seq.sec + 1));
-$('prevSec').addEventListener('click', () => gotoSection(seq.sec - 1));
 function toggleHold() { seq.hold = !seq.hold; log('hold', { value: seq.hold }); $('hold').classList.toggle('on', seq.hold); }
 $('hold').addEventListener('click', toggleHold);
 
@@ -1248,7 +1345,8 @@ $('filePatch').addEventListener('change', async (e) => {
 $('sustain').addEventListener('click', () => setSustain(!sustain));
 $('midi').addEventListener('click', enableMidi);
 
-$('loopRec').addEventListener('click', () => setRecording(!recording));
+const toggleRec = async () => { if (await ensure()) setRecording(!recording); };
+$('loopRec').addEventListener('click', toggleRec);
 $('loopClear').addEventListener('click', () => { if (ctx) looper.port.postMessage({ clear: true }); });
 for (const [id, node] of [['playedToLoop', () => playedSend], ['inputToLoop', () => inputSend], ['samplesToLoop', () => sampleSend]]) {
   $(id).checked = state.flags[id];
@@ -1265,12 +1363,16 @@ $('ride').innerHTML = RIDE.map(([id, label]) => `<option value="${id}">${label}<
 $('ride').addEventListener('change', (e) => setRide(e.target.value));
 setRide(state.ride);
 
-$('inputOn').addEventListener('click', () => { if (!ctx) return; if (inputStream) closeInput(); else openInput(); });
+$('inputOn').addEventListener('click', async () => { if (!await ensure()) return; if (inputStream) closeInput(); else openInput(); });
 $('inputDev').addEventListener('change', (e) => openInput(e.target.value));
 $('fileSample').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; if (f) setPadFile(pickPad, f); });
 
 // Buttons give up the focus once clicked, so Space and Enter stay performance keys.
-document.addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) b.blur(); });
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button, summary');
+  if (b) b.blur();
+  for (const d of document.querySelectorAll('details.menu[open]')) if (!d.contains(e.target) || e.target.closest('.menu > div button')) d.open = false;
+});
 
 document.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1284,8 +1386,8 @@ document.addEventListener('keydown', (e) => {
   if (e.code === 'ArrowRight' || e.code === 'Enter') { e.preventDefault(); gotoSection(seq.sec + 1); return; }
   if (e.code === 'ArrowLeft') { e.preventDefault(); gotoSection(seq.sec - 1); return; }
   if (e.code === 'Backslash') { toggleHold(); return; }
-  if (e.code === 'Backquote') { setRecording(!recording); return; }
-  if (/^Digit[1-8]$/.test(e.code)) { padToggle(Number(e.code[5]) - 1); return; }
+  if (e.code === 'Backquote') { toggleRec(); return; }
+  if (/^Digit[1-8]$/.test(e.code)) { padPress(Number(e.code[5]) - 1); return; }
   if (e.code === 'Minus' || e.code === 'Equal') { e.preventDefault(); rideBy(e.code === 'Equal' ? 1 : -1); return; }
   if (e.code === 'Digit9' || e.code === 'Digit0') {
     const at = RIDE.findIndex(([id]) => id === state.ride);
@@ -1294,8 +1396,10 @@ document.addEventListener('keydown', (e) => {
   }
   if (keyNote[e.code] !== undefined) {
     e.preventDefault();
-    noteOn(e.code, keyNote[e.code], state.patch, touchVel(e.shiftKey));
-    keyEls[e.code].classList.add('down');
+    const code = e.code, vel = touchVel(e.shiftKey);
+    keyEls[code].classList.add('down');
+    if (ctx) noteOn(code, keyNote[code], state.patch, vel);
+    else ensure().then((ok) => { if (ok && keyEls[code].classList.contains('down')) noteOn(code, keyNote[code], state.patch, vel); });
   }
 });
 document.addEventListener('keyup', (e) => {
@@ -1333,7 +1437,7 @@ document.documentElement.addEventListener('mouseleave', () => showInfo(null));
 // Suggestions, most pressing first. Each looks at the piece as it stands or at
 // the last minute of playing, so the advice arrives when it applies.
 function coachTips() {
-  if (!ctx) return ['Press Start, then Play demo: it plays a whole piece with these same controls and says here what it is doing and why. Point at anything to see what it is for.'];
+  if (!ctx) return ['Press Start, or just play a note on the three letter rows. To hear what this can do, choose a demo under Performance and press Play: it plays a whole piece with these same controls and says here what it is doing and why. Point at anything to see what it is for.'];
   if (play && said) return [said];
   const tips = [], p = piece(), now = ctx.currentTime;
   const r = seq.parsed, steps = r ? r.steps : [], loop = steps.length > 1, n = p.sections.length;

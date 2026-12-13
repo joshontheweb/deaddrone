@@ -187,6 +187,26 @@ export const PADS = [
   { name: 'Metal shimmer', file: 'shimmer.m4a', speed: 0.25, loop: true, level: 0.35, loopAt: [0.2, 14.7], about: 'A triangle roll slowed to a quarter speed, which turns it into a slow, glinting haze. Bring it in for the fullest section and take it out again.' },
 ];
 
+// More recordings that can be put on any pad from its settings: field
+// recordings from BigSoundBank (CC0, see the readme), cut by test/mklib.py.
+const FIELD = [
+  { name: 'Ocean waves', file: 'ocean.m4a', speed: 1, loop: true, level: 0.6, loopAt: [0.2, 30.2], about: 'Atlantic waves breaking on a beach, half a minute that repeats without a seam. Each wave is a slow swell of its own, so it can stand in for the bed between sections; at half speed it becomes a distant roar.' },
+  { name: 'Shoreline', file: 'shore.m4a', speed: 1, loop: true, level: 0.5, loopAt: [0.2, 26.2], about: 'Small waves and foam running up the sand, recorded close. Lighter and nearer than Ocean waves.' },
+  { name: 'Rain', file: 'rain.m4a', speed: 1, loop: true, level: 0.6, loopAt: [0.2, 25.2], about: 'Heavy summer rain on a terrace. Left low under a whole piece it does what record crackle does, with weather in it.' },
+  { name: 'Rain on canvas', file: 'tent.m4a', speed: 1, loop: true, level: 0.6, loopAt: [0.2, 23.2], about: 'Steady rain heard from inside a tent: soft, close taps. At half speed the drops turn slow and heavy.' },
+  { name: 'Thunder', file: 'thunder.m4a', speed: 1, loop: false, level: 0.6, about: 'One clap of thunder that rolls away for twenty seconds. Once, at a turning point; at half speed it is a long, low rumble.' },
+  { name: 'Wind in trees', file: 'wind.m4a', speed: 1, loop: true, level: 0.7, loopAt: [0.2, 28.2], about: 'Light wind moving through a forest canopy. Air with some life in it: an outdoor Room air.' },
+  { name: 'Stream', file: 'stream.m4a', speed: 1, loop: true, level: 0.5, loopAt: [0.2, 19.7], about: 'A small mountain stream, steady and bright. Bright sounds sit on top of everything, so keep it low, or slow it down to make it darker.' },
+  { name: 'Fireplace', file: 'fire.m4a', speed: 1, loop: true, level: 0.8, loopAt: [0.2, 26.2], about: 'A wood fire: quiet, with pops and crackles. A warmer kind of record crackle.' },
+  { name: 'Forest birds', file: 'forest.m4a', speed: 1, loop: true, level: 0.5, loopAt: [0.2, 28.2], about: 'Birdsong in a forest. At quarter speed the birds become slow, low calls that no longer sound like birds.' },
+  { name: 'Night field', file: 'night.m4a', speed: 1, loop: true, level: 0.5, loopAt: [0.2, 23.2], about: 'Crickets in a meadow at night, with the odd frog. A steady, high shimmer for the quiet sections.' },
+  { name: 'Clock', file: 'clock.m4a', speed: 1, loop: true, level: 0.5, loopAt: [0.2, 13.218], about: 'The pendulum of a grandfather clock. The only thing here that keeps time: under music with no beat, it makes the music seem slower still. At half speed it is a slow knock.' },
+  { name: 'Singing bowl', file: 'bowlsing.m4a', speed: 1, loop: false, level: 0.5, about: 'A Tibetan bowl rubbed until it sings, then left to ring for half a minute. It has a pitch of its own, which may or may not agree with the key: try the other speeds.' },
+  { name: 'Struck bowl', file: 'bowl.m4a', speed: 0.5, loop: false, level: 0.7, about: 'A Tibetan bowl struck once. At half speed it is a low bell that rings for half a minute. It has a pitch of its own, which may or may not agree with the key.' },
+];
+// Everything a pad can be given, by file: the eight above and the field recordings.
+export const LIBRARY = [...PADS, ...FIELD];
+
 // Every setting of the bed engine (bed-processor.js). The page's sliders change
 // some of these; the rest stay as they are here. The values were chosen by
 // rendering with test/render.mjs and comparing the spectrum with the album's.

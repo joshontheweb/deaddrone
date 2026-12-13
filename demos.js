@@ -1,4 +1,4 @@
-// Four more demo songs. Like demo.js, each is a piece and a score that makes
+// Six more demo songs. Like demo.js, each is a piece and a score that makes
 // the performer's own moves, so everything in them can be played by hand.
 // Each one leans on a different part of the instrument:
 //
@@ -6,6 +6,8 @@
 //   Bowed and frozen  no piano: strings and horn played by hand, freeze, riding a level
 //   Tape              one loop left recording, a few notes a pass, brightness opening and closing
 //   Far away          single high notes into a long echo, room air, a cymbal swell into the middle
+//   Undertow          low and dark: sustain builds chords from single notes, hold chord stops the loop
+//   First light       bright chords with an extra note in them, and a melody made of the notes they share
 //
 // `v` is where the sliders stand at the start (anything not listed is at its
 // default); the page puts the performer's own settings back afterwards.
@@ -14,7 +16,7 @@ import { parseNote } from './music.js';
 const midi = (name) => { const m = /^([A-G][#b]?)(-?\d)$/.exec(name); return 12 * (Number(m[2]) + 1) + parseNote(m[1]); };
 const PIANO = 'Piano', SWELL = 'Bowed swell', BELL = 'Soft bell', SYNTH = 'Synth piano', CELLO = 'Cello', VIOLA = 'Viola', HORN = 'Horn';
 // The pads, by what is on them (PADS in music.js).
-const CRACKLE = 0, AIR = 1, BOWED = 2, CYMBAL = 3, GONG = 4, SHIMMER = 7;
+const CRACKLE = 0, AIR = 1, BOWED = 2, CYMBAL = 3, GONG = 4, SCRAPE = 5, RUMBLE = 6, SHIMMER = 7;
 
 function score() {
   const ev = [];
@@ -252,4 +254,135 @@ function farAway() {
   return { name: 'Demo 5: Far away', piece, v: { volume: 0, f1cut: 1800, delayMix: 0.45, delayTime: 1.1, revDecay: 25, revMix: 0.6, hornLevel: 0.5 }, sec: 0, events: s.events(), length: C + 52 };
 }
 
-export const DEMOS = [slowPiano(), bowed(), tape(), farAway()];
+// --------------------------------------------------------------- Undertow
+// D minor, low and slow. Sustain turns single cello and horn notes into
+// chords; in the middle the loop is stopped on one chord with Hold chord and
+// started again.
+function undertow() {
+  const s = score();
+  const piece = {
+    name: 'Undertow', key: 'D', scale: 'Minor',
+    sections: ['D5', 'Dm 9, Bb 7, Gm 6', 'Bb 8, F 6, C 5, Dm 4', 'Dsus2'],
+    layers: [['cello'], ['bed', 'cello'], ['bed', 'cello', 'horn'], ['horn']],
+  };
+  s.at(0, 'fade', { to: 0.6, secs: 10 });
+  s.at(2, 'pad', RUMBLE);
+  s.say(0, 'A low rumble (pad 7) and two cellos on an open fifth, fading in. Brightness is turned well down for this one, so everything sits low.');
+  s.at(6, 'sustain', true);
+  s.say(6, 'Sustain is on (Space). Three cello notes are played one at a time and each goes on sounding after its key is let go, so one finger builds a chord.');
+  s.notes(CELLO, 0, [[6.5, 'D2', 3, 0.35], [10, 'A2', 3, 0.35], [13.5, 'D3', 3, 0.3]]);
+
+  // 0:22  22-second loop. The sustained notes are let go as the bed arrives.
+  const A = 22;
+  s.at(A, 'section', 1);
+  s.at(A + 0.5, 'sustain', false);
+  s.say(A, 'Sustain is off, and the held notes leave as the bed arrives under them. The piano plays a low note and two above it on each chord. Every one is a lit key: a note of the chord that is sounding.');
+  s.notes(PIANO, A, [
+    [0, 'D2', 8, 0.6], [2, 'A3', 5, 0.4], [4, 'F4', 4, 0.45],
+    [9, 'Bb2', 6, 0.55], [11, 'F4', 4, 0.4], [13, 'D4', 3, 0.4],
+    [16, 'G2', 5, 0.55], [18, 'D4', 3, 0.4], [19.5, 'Bb3', 2.5, 0.38],
+  ]);
+  s.say(A + 22, 'Second pass, with a melody on top. The middle note of each three is an unlit key, on its way down from one lit key to the next: it is not held, so it does not clash.');
+  s.notes(PIANO, A + 22, [
+    [0, 'D2', 8, 0.55], [1, 'A4', 2.5, 0.5], [3.5, 'G4', 1.2, 0.4], [4.7, 'F4', 3.5, 0.45],
+    [9, 'Bb2', 6, 0.5], [9.5, 'D5', 2.5, 0.5], [12, 'C5', 1.2, 0.4], [13.2, 'Bb4', 2.5, 0.45],
+    [16, 'G2', 5, 0.5], [16.5, 'D5', 2, 0.5], [18.5, 'C5', 1.2, 0.4], [19.7, 'Bb4', 2.2, 0.42],
+  ]);
+
+  // 1:06  The loop is stopped on D minor for sixteen seconds.
+  const H = 66;
+  s.at(H + 2, 'hold', true);
+  s.say(H + 2, 'Hold chord is on (\\ key): the loop has stopped on D minor and will stay there. A pause made by not moving, with a gong scrape (pad 6) and one long horn note in it.');
+  s.at(H + 4, 'pad', SCRAPE);
+  s.notes(PIANO, H, [[0, 'D2', 9, 0.55]]);
+  s.notes(HORN, H, [[6, 'A3', 10, 0.35]]);
+  s.at(H + 18, 'hold', false);
+  s.say(H + 18, 'Hold chord is off, and the loop moves on at once to its next chord, as if nothing had happened.');
+  s.notes(PIANO, H + 18, [[0.5, 'Bb2', 6, 0.55], [2, 'F4', 3, 0.4], [7.3, 'G2', 5, 0.55], [8.8, 'D4', 3, 0.4]]);
+
+  // 1:37  A second loop that starts away from home; the horns join. One pass
+  // goes onto the tape.
+  const B = 97;
+  s.at(B, 'section', 2);
+  s.at(B, 'rec', true);
+  s.say(B, 'A new loop of four chords that starts on B flat and only reaches home at its end. The horns join. This pass is going onto the loop.');
+  s.notes(PIANO, B, [
+    [0, 'Bb2', 7, 0.6], [1.5, 'F4', 2, 0.45], [3, 'Bb4', 2, 0.5], [4.5, 'D5', 3, 0.5],
+    [8, 'F2', 5.5, 0.58], [9.5, 'C4', 2, 0.42], [11, 'A4', 2.5, 0.5],
+    [14, 'C3', 4.5, 0.55], [15.5, 'G4', 2, 0.45], [17, 'E4', 1.8, 0.4],
+    [19, 'D3', 3.8, 0.55], [20.5, 'A4', 2.3, 0.45],
+  ]);
+  s.at(B + 23, 'rec', false);
+  s.say(B + 23, 'Loop record is off. The piano is on the tape now, so the hands change to the cello: one long note to each chord, climbing by step.');
+  s.notes(CELLO, B + 23, [[0, 'D4', 7.5, 0.4], [8, 'C4', 5.5, 0.4], [14, 'E4', 4.5, 0.4], [19, 'F4', 3.8, 0.42]]);
+  s.at(B + 43, 'pad', RUMBLE);
+
+  // 2:23  One held chord; a horn chord built with sustain, as at the start.
+  const C = 143;
+  s.at(C, 'section', 3);
+  s.say(C, 'One held chord, and the rumble again. The bed and cellos have gone. Sustain is on once more, and three horn notes are stacked into a chord as the cello notes were at the start.');
+  s.at(C + 2, 'sustain', true);
+  s.notes(HORN, C, [[3, 'D3', 3, 0.3], [7, 'A3', 3, 0.3], [11, 'E4', 3, 0.28]]);
+  s.say(C + 22, 'Fade out. Sustain is let go half way through the fade, so the horn chord leaves before the room does.');
+  s.at(C + 22, 'fade', { to: 0, secs: 22 });
+  s.at(C + 34, 'sustain', false);
+  return { name: 'Demo 6: Undertow', piece, v: { volume: 0, f1cut: 900, xfade: 5, revDecay: 18, revMix: 0.55, celloLevel: 0.4, hornLevel: 0.35 }, sec: 0, events: s.events(), length: C + 48 };
+}
+
+// ------------------------------------------------------------ First light
+// F major and brighter than the others. The chords have a fourth note in
+// them (added ninths, major sevenths, a sixth), they change very slowly, and
+// the melody keeps to the notes that neighbouring chords share.
+function firstLight() {
+  const s = score();
+  const piece = {
+    name: 'First light', key: 'F', scale: 'Major',
+    sections: ['Fadd9', 'Fmaj7 9, Dm7 6, Bbmaj7 8', 'Bbadd9 7, F6 5, Csus 6', 'Fmaj7'],
+    layers: [['bed'], ['bed', 'viola'], ['bed', 'viola', 'cello'], ['viola']],
+  };
+  s.at(0, 'pad', SHIMMER);
+  s.at(0, 'fade', { to: 0.6, secs: 12 });
+  s.say(0, 'A brighter one. The chord is F with a ninth added, so four notes are lit on the keys instead of three, and a slowed metal shimmer (pad 8) runs under it. Three bell notes, all lit keys.');
+  s.notes(BELL, 0, [[6, 'G5', 3, 0.45], [10.5, 'C5', 3, 0.4], [15, 'A5', 3, 0.42]]);
+
+  // 0:22  23-second loop of seventh chords; the bed takes six seconds to
+  // change chord. One pass of synth piano goes onto the loop.
+  const A = 22;
+  s.at(A, 'section', 1);
+  s.at(A, 'rec', true);
+  s.say(A, 'Three chords with sevenths in them. Chord change is set to six seconds, so the bed is nearly always between two chords. A soft synth piano goes onto the loop for one pass.');
+  s.notes(SYNTH, A, [
+    [0.5, 'F3', 6, 0.5], [2, 'E4', 3, 0.4], [3.5, 'A4', 3, 0.45], [5.5, 'C5', 3, 0.4],
+    [9.5, 'D3', 5, 0.5], [11, 'C4', 2.5, 0.4], [12.5, 'F4', 2.5, 0.42],
+    [15.5, 'Bb2', 6, 0.5], [17, 'A4', 3, 0.42], [18.5, 'D5', 3, 0.45], [20.5, 'F5', 2.2, 0.4],
+  ]);
+  s.at(A + 23, 'rec', false);
+  s.say(A + 23, 'Loop record is off. Watch the A keys: they stay lit through all three chords, because every chord here has an A in it. The bells keep coming back to that note.');
+  s.notes(BELL, A + 23, [[1, 'A5', 3, 0.5], [5, 'E5', 3, 0.4], [10, 'A5', 3, 0.45], [13, 'C5', 2, 0.4], [16, 'A5', 3, 0.45], [20, 'D5', 2.5, 0.4]]);
+
+  // 1:08  18-second loop, three times. Viola by hand; brightness opens and closes.
+  const B = 68;
+  s.at(B, 'section', 2);
+  s.say(B, 'A shorter loop, 18 seconds, and the cellos join. A viola is played by hand, one note to a chord. Brightness is being opened slowly over the next half minute.');
+  s.move('f1cut', B, 2400, 3600, 30);
+  s.notes(VIOLA, B, [[0.5, 'D4', 6, 0.4], [7.3, 'C4', 4.5, 0.4], [12.3, 'G4', 5.2, 0.4]]);
+  s.notes(BELL, B, [[3, 'C5', 2.5, 0.4], [9, 'A5', 2.5, 0.4]]);
+  s.say(B + 18, 'Second pass: the viola goes a third higher and a low synth piano note marks each chord. A bowed cymbal (pad 3) is on its way in.');
+  s.notes(VIOLA, B + 18, [[0.5, 'F4', 6, 0.42], [7.3, 'A4', 4.5, 0.42], [12.3, 'G4', 5.2, 0.4]]);
+  s.notes(SYNTH, B + 18, [[0, 'Bb2', 6, 0.5], [7, 'F2', 4.5, 0.5], [12, 'C3', 5.5, 0.5]]);
+  s.at(B + 28, 'pad', BOWED);
+  s.say(B + 36, 'Third pass: almost nothing is played, three bell notes, while brightness comes back down. The first loop is still faintly turning underneath.');
+  s.move('f1cut', B + 36, 3600, 1800, 18);
+  s.notes(BELL, B + 36, [[2, 'D5', 3, 0.4], [8.5, 'C5', 3, 0.38], [14, 'G5', 3, 0.36]]);
+
+  // 2:02  One held chord with the violas alone.
+  const C = 122;
+  s.at(C, 'section', 3);
+  s.say(C, 'One held chord, F with its seventh, and only the violas under it. Four last bell notes, each lower and softer than the one before.');
+  s.notes(BELL, C, [[4, 'E5', 3, 0.4], [10, 'A4', 3, 0.35], [16, 'C5', 3, 0.3], [22, 'F4', 4, 0.25]]);
+  s.say(C + 20, 'Fade out over 22 seconds.');
+  s.at(C + 20, 'fade', { to: 0, secs: 22 });
+  return { name: 'Demo 7: First light', piece, v: { volume: 0, f1cut: 2400, xfade: 6, revDecay: 16, delayMix: 0.25, delayTime: 0.75, violaLevel: 0.4, keep: 0.85, wobble: 0.15 }, sec: 0, events: s.events(), length: C + 46 };
+}
+
+export const DEMOS = [slowPiano(), bowed(), tape(), farAway(), undertow(), firstLight()];
