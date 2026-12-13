@@ -4,6 +4,8 @@ A browser instrument for performing slow, dark, chord-loop music live, in the ma
 
 ## Run it
 
+Play it online at https://joshontheweb.github.io/deaddrone/ (Chrome), or run it from a copy of this repo:
+
 ```
 python3 serve.py
 ```
