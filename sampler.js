@@ -13,6 +13,13 @@ export class Piano {
     this.out = out;
     this.buffers = new Map(); // sample note -> AudioBuffer
     this.sounding = new Map(); // note -> [{ src, g }]
+    // 0 to 1: a strip of felt between the hammers and the strings. Notes are
+    // darker, speak less sharply, and the action can be heard working.
+    this.felt = 0;
+    // The action: a 90 ms thump of low noise, played under each note.
+    const n = Math.floor(0.09 * ctx.sampleRate), x = (this.thump = ctx.createBuffer(1, n, ctx.sampleRate)).getChannelData(0);
+    let y = 0;
+    for (let i = 0; i < n; i++) { y += (Math.random() * 2 - 1 - y) * 0.08; x[i] = y * Math.min(1, i / 80) * Math.exp(-i / (0.018 * ctx.sampleRate)); }
     // Fetched four at a time, middle of the keyboard first, each tried up to
     // three times: thirty requests at once is more than a small server takes.
     const todo = [...SAMPLES].sort((a, b) => Math.abs(a.note - 62) - Math.abs(b.note - 62));
@@ -44,8 +51,22 @@ export class Piano {
     lp.type = 'lowpass';
     lp.Q.value = 0.5;
     // 0.3 opens to about 1 kHz at middle C, 0.6 to 2 kHz, 1.0 to 5.5 kHz.
-    lp.frequency.value = Math.min(16000, 500 * Math.pow(2, vel * 3.5 + (note - 60) / 24));
-    g.gain.value = LEVEL * Math.pow(vel, 1.5);
+    // Felt takes up to an octave and a half more off the top.
+    const felt = this.felt;
+    lp.frequency.value = Math.min(16000, 500 * Math.pow(2, vel * 3.5 + (note - 60) / 24 - felt * 1.5));
+    const level = LEVEL * Math.pow(vel, 1.5) * (1 + felt * 0.5); // made up for the top that is gone
+    if (felt > 0) {
+      // The hammer lands through cloth: the note arrives over a few milliseconds.
+      g.gain.value = 0;
+      g.gain.setTargetAtTime(level, t, 0.001 + felt * 0.006);
+      const th = ctx.createBufferSource(), tg = ctx.createGain();
+      th.buffer = this.thump;
+      th.playbackRate.value = 0.8 + Math.random() * 0.4;
+      tg.gain.value = THUMP * felt * (0.6 + vel * 0.8);
+      th.connect(tg).connect(this.out);
+      th.start(t);
+      th.onended = () => tg.disconnect();
+    } else g.gain.value = level;
     src.connect(lp).connect(g).connect(this.out);
     src.start(t);
     const v = { src, g };
@@ -73,3 +94,5 @@ export class Piano {
 
 // Loudness of the hardest note; set against the synth patches by measurement.
 const LEVEL = 4.5;
+// Loudness of the action's thump at full felt.
+const THUMP = 0.5;

@@ -1,5 +1,8 @@
 // Sampled sustaining instruments (cello section, viola section, french horn,
-// from the public-domain VSCO 2 Community Edition), used two ways:
+// from the public-domain VSCO 2 Community Edition; an electric guitar with the
+// pick taken off and its note held level, from Karoryfer Samples' public-domain
+// Black And Green Guitars; and a small choir singing "oo", put together from
+// the singers of VocalSet, CC BY 4.0: see the README), used two ways:
 // - Sustain: an instrument you play. A note lasts as long as it is held: the
 //   middle of the recording goes round in a loop with the join faded over.
 // - Layer: an instrument that plays the piece's chord by itself. Its few
@@ -9,6 +12,9 @@ export const SUSTAINED = {
   Cello: { dir: 'cello', lo: 36, hi: 59 },
   Viola: { dir: 'viola', lo: 55, hi: 79 },
   Horn: { dir: 'horn', lo: 45, hi: 65 },
+  // `tone` is how dark the layer is kept (Hz); `gain` sets it against the others.
+  Guitar: { dir: 'guitar', lo: 45, hi: 72, tone: 3200, gain: 0.8 },
+  Voices: { dir: 'voice', lo: 45, hi: 74, tone: 1700, gain: 0.7 },
 };
 
 let indexes = {};
@@ -107,7 +113,7 @@ export class Layer {
     this.ctx = ctx;
     this.kind = SUSTAINED[name];
     this.tone = ctx.createBiquadFilter();
-    this.tone.type = 'lowpass'; this.tone.frequency.value = 2600; this.tone.Q.value = 0.4;
+    this.tone.type = 'lowpass'; this.tone.frequency.value = this.kind.tone || 2600; this.tone.Q.value = 0.4;
     this.mix = ctx.createGain(); this.mix.gain.value = 0;     // in or out for this section
     this.level = ctx.createGain(); this.level.gain.value = 0;  // the slider, ridden by hand
     this.tone.connect(this.mix).connect(this.level).connect(out);
@@ -120,7 +126,7 @@ export class Layer {
     this.move = 0.5;
     this.change = 3;
   }
-  setLevel(x) { this.level.gain.setTargetAtTime(x * LAYER_GAIN, this.ctx.currentTime, 0.05); }
+  setLevel(x) { this.level.gain.setTargetAtTime(x * LAYER_GAIN * (this.kind.gain || 1), this.ctx.currentTime, 0.05); }
   setMove(x) {
     this.move = x;
     const now = this.ctx.currentTime;

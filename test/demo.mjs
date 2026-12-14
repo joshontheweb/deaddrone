@@ -2,7 +2,7 @@
 // the levels in dB and what the page shows: volume, chord, section, loop record, freeze, pads,
 // how many voices each layer has sounding, and the info bar.
 // Then checks that the settings and the volume came back and that no pad is still playing.
-//   node test/demo.mjs [demo 1 to 7, default 1] [screenshot.png]
+//   node test/demo.mjs [demo 1 to 8, default 1] [screenshot.png]
 import { openPage, sleep, q } from './browser.mjs';
 
 const n = Number(process.argv[2] || 1) - 1;

@@ -48,12 +48,15 @@ const CONTROLS = {
     { id: 'celloLevel', label: 'Cello', min: 0, max: 1, def: 0.5, hint: 'Level of the cello section, which plays the low notes of the chord by itself in sections where Cello is switched on. Real strings under the bed make it sound played rather than generated.' },
     { id: 'violaLevel', label: 'Viola', min: 0, max: 1, def: 0.5, hint: 'Level of the viola section, which plays the middle of the chord in sections where Viola is switched on.' },
     { id: 'hornLevel', label: 'Horn', min: 0, max: 1, def: 0.4, hint: 'Level of the two horns, in sections where Horn is switched on. Quiet and far back in the reverb they add warmth; loud, they take over.' },
-    { id: 'layerMove', label: 'Coming and going', min: 0, max: 1, def: 0.5, hint: 'How often each string or horn voice lets its note go and comes back on another note of the chord. At zero they hold; higher, the chord keeps shifting inside without changing.' },
+    { id: 'guitarLevel', label: 'Guitar', min: 0, max: 1, def: 0.5, hint: 'Level of the electric guitar, in sections where Guitar is switched on. Each note has no pick at its start: it swells in from nothing and is held, as with a volume pedal or a bow on the string.' },
+    { id: 'voicesLevel', label: 'Voices', min: 0, max: 1, def: 0.35, hint: 'Level of the voices, in sections where Voices is switched on: a small choir of men and women singing "oo" on notes of the chord, kept dark and quiet. Low in the mix it reads as breath in the chord more than as singing.' },
+    { id: 'layerMove', label: 'Coming and going', min: 0, max: 1, def: 0.5, hint: 'How often each voice of these layers lets its note go and comes back on another note of the chord. At zero they hold; higher, the chord keeps shifting inside without changing.' },
   ],
   played: [
     { id: 'playedLevel', label: 'Level', min: 0, max: 1, def: 0.5, hint: 'Level of what the keys play. Taking it down after a phrase pushes the phrase into the distance.' },
     { id: 'octave', label: 'Octave', min: -2, max: 2, def: 0, int: true, hint: 'Moves the keys up or down by octaves. Single low notes anchor a chord; high ones sit on top like bells.' },
     { id: 'touch', label: 'Touch', min: 0.1, max: 1, def: 0.55, hint: 'How hard the computer keys strike: soft notes are quieter and duller. Hold Shift for a harder note. On-screen keys are harder towards their lower edge; a MIDI keyboard sends its own.' },
+    { id: 'felt', label: 'Felt', min: 0, max: 1, def: 0, hint: 'Piano only. Puts felt between the hammers and the strings: notes get darker and speak less sharply, and the thump of the action can be heard under each one. Zero is the plain grand.' },
     { id: 'touchVar', label: 'Unevenness', min: 0, max: 0.4, def: 0.12, hint: 'How much each computer-key note differs from the last, so a run of notes is not all the same strength.' },
   ],
   loop: [
@@ -100,7 +103,21 @@ if (state.v.volume < 0.1) state.v.volume = DEFS.volume.def;
 let saveTimer = 0;
 function builtinPad(i) { const b = PADS[i]; return { name: '', speed: b.speed, loop: b.loop, level: b.level, set: 1 }; }
 // The recording on a pad that is not the user's own: the one chosen from the library, or the one it came with.
-function padDef(i) { const m = state.pads[i]; return (m.lib && LIBRARY.find((x) => x.file === m.lib)) || PADS[i]; }
+// While a demo plays, a pad can carry a library recording the demo asks for;
+// the performer's own pad is untouched and comes back when the demo stops.
+const demoPads = {}; // pad -> its settings for the demo
+const padM = (i) => demoPads[i] || state.pads[i];
+async function setDemoPads(map) {
+  const todo = new Set([...Object.keys(demoPads), ...Object.keys(map || {})].map(Number));
+  for (const i of todo) {
+    padStop(i);
+    const b = map && LIBRARY.find((x) => x.file === map[i]);
+    if (b) demoPads[i] = { name: '', lib: b.file, speed: b.speed, loop: b.loop, level: b.level, set: 1 }; else delete demoPads[i];
+    padRt[i].buffer = null;
+  }
+  await Promise.all([...todo].map((i) => loadPadBuffer(i)));
+}
+function padDef(i) { const m = padM(i); return (m.lib && LIBRARY.find((x) => x.file === m.lib)) || PADS[i]; }
 function save() {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => localStorage.setItem(STORE, JSON.stringify(state)), 300);
@@ -115,6 +132,8 @@ const LAYERS = [
   ['cello', 'Cello', 'a cello section on the low notes of the chord'],
   ['viola', 'Viola', 'a viola section on the middle of the chord'],
   ['horn', 'Horn', 'two horns'],
+  ['guitar', 'Guitar', 'an electric guitar whose notes swell in with no pick'],
+  ['voices', 'Voices', 'a small choir singing "oo", dark and far back'],
 ];
 const secLayers = (p, i) => (p.layers && p.layers[i]) || ['bed'];
 function setSecLayers(p, i, list) {
@@ -127,7 +146,7 @@ function setSecLayers(p, i, list) {
 let ctx = null, bed, looper, inputFx, bedMix = 1, bus, loopIn, looperGain, playedGain, playedSend, inputGain, inputSend, sampleBus, sampleSend, analyser;
 let wasmBytes, PARAMS;
 const synths = {}; // patch name -> node
-const layers = {}; // cello, viola, horn
+const layers = {}; // cello, viola, horn, guitar, voices
 
 // Anything that needs the sound calls ensure(): the Start button, a note key,
 // a pad, Play. It answers whether the sound is on.
@@ -172,7 +191,7 @@ async function start() {
   playedGain.connect(inputFx, 0, 1); sampleBus.connect(inputFx, 0, 1);
   inputFx.port.postMessage({ swell: state.flags.swell, time: state.v.swellTime, level: state.v.freezeLevel, release: state.v.freezeRelease });
   inputFx.port.onmessage = (e) => { frozen = e.data.frozen; showFrozen(); };
-  for (const [id, name, n] of [['cello', 'Cello', 3], ['viola', 'Viola', 3], ['horn', 'Horn', 2]]) {
+  for (const [id, name, n] of [['cello', 'Cello', 3], ['viola', 'Viola', 3], ['horn', 'Horn', 2], ['guitar', 'Guitar', 2], ['voices', 'Voices', 3]]) {
     const l = layers[id] = new Layer(ctx, bus, name, n);
     l.setLevel(state.v[`${id}Level`]);
     l.setMove(state.v.layerMove);
@@ -204,7 +223,8 @@ async function start() {
 }
 
 // An instrument has on(note, velocity) and off(note). 'Piano' is the sampled
-// piano, Cello, Viola and Horn are the layers' recordings played by hand;
+// piano, Cello, Viola, Horn, Guitar and Voices are the layers' recordings
+// played by hand;
 // every other name is a synth patch.
 const SAMPLED = ['Piano', ...Object.keys(SUSTAINED)];
 function getSynth(name) {
@@ -213,6 +233,7 @@ function getSynth(name) {
     synths[name] = layers[name.toLowerCase()].inst.into(playedGain);
   } else if (!synths[name] && name === 'Piano') {
     synths[name] = new Piano(ctx, playedGain);
+    synths[name].felt = state.v.felt;
     synths[name].ready.catch((e) => { $('msg').textContent = `Could not load the piano: ${e.message}`; });
   } else if (!synths[name]) {
     const patch = allPatches()[name];
@@ -282,6 +303,7 @@ function setValue(id, x, byHand) {
   }
   const t = ctx.currentTime;
   if (id === 'tune') bed.port.postMessage({ params: { root: tonicHz(parseNote(piece().key), state.v.tune) } });
+  if (id === 'felt' && synths.Piano) synths.Piano.felt = state.v[id];
   if (id === 'playedLevel') playedGain.gain.setTargetAtTime(state.v[id], t, 0.03);
   if (id === 'loopLevel') looperGain.gain.setTargetAtTime(state.v[id], t, 0.03);
   if (id === 'inputGain') inputGain.gain.setTargetAtTime(state.v[id], t, 0.03);
@@ -378,6 +400,8 @@ const LAMPS = [
   ['cello', 'Cello', 'The cello layer playing the chord by itself.'],
   ['viola', 'Viola', 'The viola layer playing the chord by itself.'],
   ['horn', 'Horn', 'The horn layer playing the chord by itself.'],
+  ['guitar', 'Guitar', 'The guitar layer playing the chord by itself.'],
+  ['voices', 'Voices', 'The voices singing the chord by themselves.'],
   ['played', 'Played', 'What the keys are playing.'],
   ['loop', 'Loop', 'What is on the loop. It goes on moving after you stop playing and sinks a little on every pass.'],
   ['pads', 'Pads', 'The sample pads.'],
@@ -885,7 +909,7 @@ function showFrozen() {
 }
 
 // The level that the - and = keys and a MIDI wheel or pedal move.
-const RIDE = [['bed', 'Bed'], ['celloLevel', 'Cello'], ['violaLevel', 'Viola'], ['hornLevel', 'Horn'], ['playedLevel', 'Played layer'], ['loopLevel', 'Loop'], ['f1cut', 'Brightness']];
+const RIDE = [['bed', 'Bed'], ['celloLevel', 'Cello'], ['violaLevel', 'Viola'], ['hornLevel', 'Horn'], ['guitarLevel', 'Guitar'], ['voicesLevel', 'Voices'], ['playedLevel', 'Played layer'], ['loopLevel', 'Loop'], ['f1cut', 'Brightness']];
 let rideDir = 0, rideTimer = 0;
 function setRide(id) {
   state.ride = DEFS[id] ? id : 'bed';
@@ -982,6 +1006,7 @@ async function beginTake(take) {
   const restore = take.builtin ? { v: clone(state.v), flags: clone(state.flags) } : null;
   if (take.builtin) {
     for (let k = 0; k < 8; k++) padStop(k);
+    await setDemoPads(take.pads);
     for (const [id, d] of Object.entries(DEFS)) if (id !== 'volume' && id !== 'fadeTime' && state.v[id] !== d.def) setValue(id, d.def);
   }
   for (const [id, x] of Object.entries(take.v || {})) if (DEFS[id]) setValue(id, x);
@@ -1029,6 +1054,7 @@ function stopPlay() {
   play = null;
   if (restore) {
     for (let k = 0; k < 8; k++) padStop(k);
+    setDemoPads(null);
     for (const [id, x] of Object.entries(restore.v)) if (id !== 'volume' && DEFS[id] && state.v[id] !== x) setValue(id, x);
     for (const [id, on] of Object.entries(restore.flags)) if ($(id)) setFlag(id, on);
   }
@@ -1121,7 +1147,7 @@ let pickPad = 0;
 
 async function loadPadBuffer(i) {
   if (!ctx) return;
-  const own = state.pads[i].name, def = padDef(i);
+  const own = padM(i).name, def = padDef(i);
   try {
     let bytes;
     if (own) {
@@ -1133,7 +1159,7 @@ async function loadPadBuffer(i) {
       bytes = await r.arrayBuffer();
     }
     const buf = bytes && await ctx.decodeAudioData(bytes);
-    if (state.pads[i].name === own && padDef(i) === def) padRt[i].buffer = buf || null;
+    if (padM(i).name === own && padDef(i) === def) padRt[i].buffer = buf || null;
   } catch (e) { $('msg').textContent = `Could not read "${own || def.name}": ${e.message}`; }
   renderPad(i);
 }
@@ -1169,7 +1195,7 @@ function padStop(i) {
   renderPad(i);
 }
 function padToggle(i) {
-  const rt = padRt[i], m = state.pads[i];
+  const rt = padRt[i], m = padM(i);
   if (!ctx || !rt.buffer) return;
   log('pad', { value: i });
   const t = ctx.currentTime;
@@ -1238,7 +1264,7 @@ function buildPads() {
   }
 }
 function renderPad(i) {
-  const el = padRt[i].el, m = state.pads[i];
+  const el = padRt[i].el, m = padM(i);
   if (!el) return;
   const def = padDef(i);
   el.querySelector('.name').textContent = m.name || def.name;

@@ -1,5 +1,5 @@
 // Checks the controls in headless Chrome: a pad press turns the sound on, the keys on the buttons work,
-// the lamps light, freeze, the piece menu, every control explains itself in the info bar, and a demo plays.
+// the lamps light, freeze, the piece menu, the guitar and voices, the felt piano, every control explains itself in the info bar, and a demo plays.
 // Takes about a minute.
 //   node test/ui.mjs [screenshot.png] [width] [height]
 import { openPage, sleep, q } from './browser.mjs';
@@ -8,6 +8,7 @@ const page = await openPage();
 const { ev, key } = page;
 let failed = false;
 const check = (name, ok, extra = '') => { console.log(ok ? 'ok  ' : 'FAIL', name, extra); if (!ok) failed = true; };
+const lit = (name) => ev(`[...document.querySelectorAll('.lamp')].find((l) => l.firstChild.textContent === '${name}').classList.contains('lit')`);
 const lamps = `[...document.querySelectorAll('.lamp')].map((l) => l.firstChild.textContent + (l.classList.contains('lit') ? '*' : '')).join(' ')`;
 try {
   check('start button shown', await ev(`!${q('start')}.hidden`));
@@ -36,7 +37,7 @@ try {
   check('record loop off by button', await ev(`${q('loopRec')}.firstChild.textContent === 'Record loop'`));
 
   await key('keydown', 'KeyA', 'a'); await sleep(700);
-  check('played lamp lights', await ev(`document.querySelectorAll('.lamp')[4].classList.contains('lit')`), await ev(lamps));
+  check('played lamp lights', await lit('Played'), await ev(lamps));
   await key('keydown', 'Tab', 'Tab'); await sleep(1500);
   check('freeze', await ev(`${q('freeze')}.firstChild.textContent === 'Let go'`), await ev(`${q('lamps')}.lastChild.firstChild.textContent + ' / ' + ${q('freezeInfo')}.textContent`));
   await key('keyup', 'KeyA', 'a'); await ev(`${q('freeze')}.click()`);
@@ -46,6 +47,29 @@ try {
   const open = await ev(`document.querySelector('details.menu').open`);
   await ev(`${q('newPiece')}.click()`); await sleep(200);
   check('piece menu copies the piece and closes', open && await ev(`!document.querySelector('details.menu').open && deaddrone.state.pieces.length === ${n0} + 1`));
+
+  // The guitar and the voices: their recordings load, they play the chord when
+  // switched on for the section, and the keys can play them.
+  check('guitar and voice recordings loaded', await ev(`Promise.all([deaddrone.layers.guitar.inst.ready, deaddrone.layers.voices.inst.ready]).then(() => deaddrone.layers.guitar.inst.samples.every((s) => s.b > s.a) && deaddrone.layers.voices.inst.samples.every((s) => s.b > s.a))`),
+    await ev(`deaddrone.layers.guitar.inst.samples.length + ' guitar notes, ' + deaddrone.layers.voices.inst.samples.length + ' sung notes'`));
+  const layBtn = (name) => `[...document.querySelectorAll('.lay')[deaddrone.seq.sec].querySelectorAll('button')].find((b) => b.textContent === '${name}')`;
+  await ev(`${layBtn('Guitar')}.click()`); await ev(`${layBtn('Voices')}.click()`); await sleep(9000);
+  check('guitar and voices play the chord', await lit('Guitar') && await lit('Voices'), await ev(lamps));
+  await ev(`${layBtn('Guitar')}.click()`); await ev(`${layBtn('Voices')}.click()`);
+  for (const patch of ['Guitar', 'Voices']) {
+    await ev(`${q('patch')}.value = '${patch}'; ${q('patch')}.dispatchEvent(new Event('change'))`); await sleep(6000);
+    const before = await lit('Played');
+    await key('keydown', 'KeyD', 'd'); await sleep(1500);
+    check(`${patch} played from the keys`, !before && await lit('Played'), await ev(lamps));
+    await key('keyup', 'KeyD', 'd');
+  }
+  await ev(`${q('patch')}.value = 'Piano'; ${q('patch')}.dispatchEvent(new Event('change'))`);
+  const felt = `[...document.querySelectorAll('.ctl')].find((c) => c.textContent.startsWith('Felt')).querySelector('input')`;
+  await ev(`${felt}.value = ${felt}.max; ${felt}.dispatchEvent(new Event('input'))`); await sleep(4000);
+  await key('keydown', 'KeyD', 'd'); await sleep(500);
+  check('felt piano plays', await ev(`deaddrone.state.v.felt === 1`) && await lit('Played'), await ev(lamps));
+  await key('keyup', 'KeyD', 'd');
+  await ev(`${felt}.value = 0; ${felt}.dispatchEvent(new Event('input'))`);
 
   const mute = await ev(`[...document.querySelectorAll('button, select, .ctl, .lamp, .pad, input[type=checkbox]')].filter((e) => !e.closest('[title],[data-info]')).map((e) => e.id || e.className || e.textContent).join(' | ')`);
   check('every control has info', !mute, mute);

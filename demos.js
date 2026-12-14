@@ -1,4 +1,4 @@
-// Six more demo songs. Like demo.js, each is a piece and a score that makes
+// Seven more demo songs. Like demo.js, each is a piece and a score that makes
 // the performer's own moves, so everything in them can be played by hand.
 // Each one leans on a different part of the instrument:
 //
@@ -8,13 +8,15 @@
 //   Far away          single high notes into a long echo, room air, a cymbal swell into the middle
 //   Undertow          low and dark: sustain builds chords from single notes, hold chord stops the loop
 //   First light       bright chords with an extra note in them, and a melody made of the notes they share
+//   Shoreline         waves from the pad library, a felted piano, the swelled guitar and the voices
 //
 // `v` is where the sliders stand at the start (anything not listed is at its
-// default); the page puts the performer's own settings back afterwards.
+// default) and `pads` puts a library recording on a pad for as long as the
+// demo plays; the page puts the performer's own settings back afterwards.
 import { parseNote } from './music.js';
 
 const midi = (name) => { const m = /^([A-G][#b]?)(-?\d)$/.exec(name); return 12 * (Number(m[2]) + 1) + parseNote(m[1]); };
-const PIANO = 'Piano', SWELL = 'Bowed swell', BELL = 'Soft bell', SYNTH = 'Synth piano', CELLO = 'Cello', VIOLA = 'Viola', HORN = 'Horn';
+const PIANO = 'Piano', SWELL = 'Bowed swell', BELL = 'Soft bell', SYNTH = 'Synth piano', CELLO = 'Cello', VIOLA = 'Viola', HORN = 'Horn', GUITAR = 'Guitar', VOICES = 'Voices';
 // The pads, by what is on them (PADS in music.js).
 const CRACKLE = 0, AIR = 1, BOWED = 2, CYMBAL = 3, GONG = 4, SCRAPE = 5, RUMBLE = 6, SHIMMER = 7;
 
@@ -385,4 +387,73 @@ function firstLight() {
   return { name: 'Demo 7: First light', piece, v: { volume: 0, f1cut: 2400, xfade: 6, revDecay: 16, delayMix: 0.25, delayTime: 0.75, violaLevel: 0.4, keep: 0.85, wobble: 0.15 }, sec: 0, events: s.events(), length: C + 46 };
 }
 
-export const DEMOS = [slowPiano(), bowed(), tape(), farAway(), undertow(), firstLight()];
+// -------------------------------------------------------------- Shoreline
+// D major. The newer parts of the instrument together: waves from the pad
+// library, a felted piano, a guitar with no pick on its notes, and voices.
+function shoreline() {
+  const s = score();
+  const piece = {
+    name: 'Shoreline', key: 'D', scale: 'Major',
+    sections: ['Dsus2', 'D 8, Bm 6, G 8', 'G 7, D 6, A5 5', 'Bm 8, G 10', 'D5'],
+    layers: [['guitar'], ['bed', 'guitar'], ['bed', 'guitar', 'voices'], ['bed', 'cello', 'voices'], ['voices']],
+  };
+  s.at(0, 'pad', AIR);
+  s.at(0, 'fade', { to: 0.6, secs: 10 });
+  s.say(0, 'Waves on a beach, from the library of recordings any pad can take: for this demo pad 2 carries Ocean waves. Over them the Guitar layer, alone: notes with no pick at their start, swelling in and out on the notes of the chord.');
+  s.say(9, 'Felt is up on the piano: the notes are dark and soft at the front, and the thump of the action can be heard under each. The lit keys are the notes of the chord; these three are all lit.');
+  s.notes(PIANO, 0, [[10, 'A3', 5, 0.4], [13, 'E4', 4, 0.38], [16, 'D4', 4, 0.35]]);
+
+  // 0:20  22-second loop, twice. The felt piano goes onto the loop; then a
+  // guitar is played by hand over it.
+  const A = 20;
+  s.at(A, 'section', 1);
+  s.at(A, 'rec', true);
+  s.say(A, 'Three chords, 22 seconds, and the bed comes in. A low note and a slow climb from it on each chord, played softly; loop record is on for this pass.');
+  s.notes(PIANO, A, [
+    [0, 'D3', 7, 0.5], [1.5, 'A3', 5, 0.38], [3, 'F#4', 4, 0.42], [5, 'A4', 3, 0.4],
+    [8, 'B2', 5.5, 0.5], [9.5, 'F#3', 4, 0.38], [11, 'D4', 3, 0.42],
+    [14, 'G2', 7.5, 0.5], [15.5, 'D4', 5, 0.38], [17, 'B3', 4, 0.4], [19, 'D5', 3, 0.42],
+  ]);
+  s.at(A + 22, 'rec', false);
+  s.say(A + 22, 'Loop record is off and the piano comes round on the tape. The keys now play the Guitar sound: one long note to a chord. A soft key swells in slowly, a harder one sooner.');
+  s.notes(GUITAR, A + 22, [[0.5, 'F#4', 6.5, 0.45], [8.3, 'D4', 5, 0.4], [14.3, 'B4', 7, 0.5]]);
+  s.notes(PIANO, A + 22, [[0, 'D2', 6, 0.5], [14, 'G2', 6, 0.5]]);
+
+  // 1:04  18-second loop, twice. The voices arrive.
+  const B = 64;
+  s.at(B, 'section', 2);
+  s.say(B, 'A shorter loop that starts on G, and the Voices layer is switched on: a small choir singing "oo" on notes of the chord, kept dark and low in the mix. The piano goes on as before.');
+  s.notes(PIANO, B, [
+    [0, 'G2', 6, 0.5], [1.5, 'D4', 4, 0.38], [3, 'B4', 3.5, 0.42],
+    [7, 'D3', 5.5, 0.5], [8.5, 'A3', 4, 0.38], [10, 'F#4', 3, 0.4],
+    [13, 'A2', 5, 0.5], [14.5, 'E4', 3, 0.4], [16, 'A4', 2, 0.38],
+  ]);
+  s.say(B + 18, 'Second pass: the Voices level is being raised by hand, the left hand has stopped, and a guitar note sits under each of the piano\'s top notes.');
+  s.move('voicesLevel', B + 18, 0.35, 0.55, 12);
+  s.notes(PIANO, B + 18, [[0.5, 'B4', 5, 0.42], [7.5, 'A4', 5, 0.4], [13.5, 'E5', 4, 0.4]]);
+  s.notes(GUITAR, B + 18, [[0.3, 'D4', 6, 0.4], [7.3, 'F#4', 5, 0.4]]);
+
+  // 1:40  Two long chords. The guitar layer leaves, cellos come in; voices
+  // and guitar are played by hand.
+  const C = 100;
+  s.at(C, 'section', 3);
+  s.say(C, 'Two long chords, B minor and G. The guitar layer has left and the cellos have come in. The keys sing now: two notes of the Voices sound, with a guitar note high over each.');
+  s.notes(VOICES, C, [[0.5, 'F#3', 7, 0.4], [8.5, 'G3', 9, 0.4]]);
+  s.notes(GUITAR, C, [[2, 'D5', 5, 0.45], [10, 'B4', 7, 0.45]]);
+  s.say(C + 18, 'Felt goes all the way up and the piano comes back, softer than before; the Voices level is let down again.');
+  s.move('felt', C + 18, 0.7, 1, 6);
+  s.move('voicesLevel', C + 18, 0.55, 0.4, 12);
+  s.notes(PIANO, C + 18, [[0, 'B2', 7, 0.45], [2, 'F#4', 5, 0.35], [8, 'G2', 9, 0.45], [10, 'D4', 6, 0.35], [13, 'B4', 4, 0.32]]);
+
+  // 2:16  One held fifth, the voices alone under it.
+  const D = 136;
+  s.at(D, 'section', 4);
+  s.say(D, 'One held chord with no third in it. Only the voices are left of the layers, with the tape and the waves. A few last piano notes and one guitar note.');
+  s.notes(PIANO, D, [[3, 'D3', 6, 0.4], [5, 'A3', 5, 0.32], [11, 'D4', 5, 0.3], [19, 'A3', 5, 0.25]]);
+  s.notes(GUITAR, D, [[8, 'A4', 8, 0.35]]);
+  s.say(D + 22, 'Fade out. The waves were there first and are the last thing heard.');
+  s.at(D + 22, 'fade', { to: 0, secs: 22 });
+  return { name: 'Demo 8: Shoreline', piece, pads: { [AIR]: 'ocean.m4a' }, v: { volume: 0, felt: 0.7, f1cut: 1500, revDecay: 14, delayMix: 0.1, bed: 0.6, guitarLevel: 0.5, voicesLevel: 0.35, celloLevel: 0.35, keep: 0.82 }, sec: 0, events: s.events(), length: D + 48 };
+}
+
+export const DEMOS = [slowPiano(), bowed(), tape(), farAway(), undertow(), firstLight(), shoreline()];

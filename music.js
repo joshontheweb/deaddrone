@@ -170,6 +170,9 @@ export function randomPiece(rnd = Math.random) {
     pick(rnd, [['bed', 'cello', 'viola', 'horn'], ['bed', one, 'horn'], ['bed', 'cello', 'viola']]),
     pick(rnd, [[one, other], [other], ['bed', other]]),
   ];
+  // Sometimes the guitar or the voices join the middle and stay for the end.
+  const extra = pick(rnd, [null, null, 'guitar', 'voices']);
+  if (extra) { layers[2] = [...layers[2], extra]; layers[3] = [...layers[3], extra]; }
   return { key, scale, sections: [open, a, b, end], layers };
 }
 
@@ -249,13 +252,13 @@ export const PATCHES = {
 };
 
 // Starter pieces. Each section is a chord loop ("chord seconds, ...") or a
-// single held chord. `layers` says which of bed, cello, viola and horn play in
+// single held chord. `layers` says which of bed, cello, viola, horn, guitar and voices play in
 // each section (the bed alone when it is left out). Loop lengths, the open fifths and suspended chords, and
 // the loop-then-settle shape follow what the album measures as.
 export const PIECES = [
   { name: 'Fifteen', key: 'A', scale: 'Major', sections: ['A 6, C#m 3, F#m 6', 'A5 6, F#m 6, E5 3', 'A5'], layers: [['bed'], ['bed', 'cello', 'viola'], ['cello']] },
-  { name: 'Two rooms', key: 'D', scale: 'Major', sections: ['D 6, Asus 6, G5 2', 'Bm 4, G5 4, D 6', 'D5'] },
+  { name: 'Two rooms', key: 'D', scale: 'Major', sections: ['D 6, Asus 6, G5 2', 'Bm 4, G5 4, D 6', 'D5'], layers: [['bed'], ['bed', 'guitar'], ['guitar', 'voices']] },
   { name: 'Slow turn', key: 'E', scale: 'Major', sections: ['Esus2 8', 'E5 8, A 8, F# 8', 'Esus2 6, E5 4, B5 2', 'E5'] },
   { name: 'Settling', key: 'F#', scale: 'Minor', sections: ['F#m 8, A5 6, C#sus 5', 'F#m 6, D 14', 'D5'], layers: [['cello'], ['bed', 'cello', 'horn'], ['bed']] },
-  { name: 'One chord', key: 'B', scale: 'Major', sections: ['B5', 'B 12, Bm 4, D5 7', 'B'] },
+  { name: 'One chord', key: 'B', scale: 'Major', sections: ['B5', 'B 12, Bm 4, D5 7', 'B'], layers: [['bed'], ['bed', 'voices'], ['bed', 'voices', 'guitar']] },
 ];
